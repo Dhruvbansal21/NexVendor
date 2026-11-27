@@ -4,11 +4,12 @@ import {
   handleGetMe,
   handleGetVendors,
   handleGetVendorById,
-  handleStreamKycDoc
+  handleStreamKycDoc,
+  handleUpdateMe
 } from '../controllers/vendorController.js';
-import { onboardSchema, validateBody } from '../validators/vendorValidator.js';
+import { onboardSchema, profileSchema, validateBody } from '../validators/vendorValidator.js';
 import { kycUpload } from '../config/upload.js';
-import { extractUserFromHeaders } from '@marketplace/shared';
+import { extractUserFromHeaders, requireRole } from '@marketplace/shared';
 
 export const vendorRouter = Router();
 
@@ -19,6 +20,7 @@ vendorRouter.post('/onboard', kycUpload.single('kycDoc'), validateBody(onboardSc
 
 // Vendor personal profile
 vendorRouter.get('/me', handleGetMe);
+vendorRouter.patch('/me', requireRole('vendor'), validateBody(profileSchema), handleUpdateMe);
 
 // Stream private KYC document
 vendorRouter.get('/:id/kyc/:docId', handleStreamKycDoc);

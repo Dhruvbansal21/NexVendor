@@ -1,4 +1,5 @@
 import * as catalogueService from '../services/catalogueService.js';
+import { checkStock } from '../services/reservationService.js';
 import { sendSuccess, sendPaginated, unauthorized } from '@marketplace/shared';
 
 export async function handleGetProducts(req, res, next) {
@@ -112,6 +113,14 @@ export async function handleInternalStats(req, res, next) {
   try {
     const stats = await catalogueService.getStats();
     return sendSuccess(res, stats, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleCheckStock(req, res, next) {
+  try {
+    return sendSuccess(res, await checkStock(req.body.items), 200);
   } catch (err) {
     next(err);
   }

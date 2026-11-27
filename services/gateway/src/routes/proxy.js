@@ -10,6 +10,8 @@ export function createGatewayRouter() {
   const VENDOR_URL = process.env.VENDOR_URL || 'http://127.0.0.1:4002';
   const CATALOGUE_URL = process.env.CATALOGUE_URL || 'http://127.0.0.1:4003';
   const ORDERS_URL = process.env.ORDERS_URL || 'http://127.0.0.1:4004';
+  const PAYMENTS_URL = process.env.PAYMENTS_URL || 'http://127.0.0.1:4005';
+  const NOTIFICATIONS_URL = process.env.NOTIFICATIONS_URL || 'http://127.0.0.1:4006';
 
   function makeProxy(target) {
     return createProxyMiddleware({
@@ -48,6 +50,8 @@ export function createGatewayRouter() {
   const vendorProxy = makeProxy(VENDOR_URL);
   const catalogueProxy = makeProxy(CATALOGUE_URL);
   const ordersProxy = makeProxy(ORDERS_URL);
+  const paymentsProxy = makeProxy(PAYMENTS_URL);
+  const notificationsProxy = makeProxy(NOTIFICATIONS_URL);
 
   // Block any internal endpoints
   router.all('/internal*', (req, res, next) => {
@@ -63,6 +67,21 @@ export function createGatewayRouter() {
   // 2. CRITICAL SPEC RULE: /api/vendors/me/orders must be declared BEFORE /api/vendors/*
   router.use(
     ['/api/vendors/me/orders', '/api/vendors/orders'],
+    authenticateGateway({ required: true }),
+    authorizeRole('vendor'),
+    ordersProxy
+  );
+
+  // 2b. Vendor finance + returns live in other services. SAME RULE: these specific
+  // /api/vendors/me/* paths MUST be declared before the generic /api/vendors/me -> vendor-service proxy.
+  router.use(
+    ['/api/vendors/me/earnings', '/api/vendors/me/payouts'],
+    authenticateGateway({ required: true }),
+    authorizeRole('vendor'),
+    paymentsProxy
+  );
+  router.use(
+    '/api/vendors/me/returns',
     authenticateGateway({ required: true }),
     authorizeRole('vendor'),
     ordersProxy
@@ -139,6 +158,19 @@ export function createGatewayRouter() {
 
   // Remaining catalogue routes (GET /api/catalogue/categories, etc.)
   router.use('/api/catalogue', catalogueProxy);
+
+  // 5b. Payments, payouts, settlement, notifications, returns, disputes
+  router.use('/api/payments', authenticateGateway({ required: true }), authorizeRole('customer', 'admin'), paymentsProxy);
+  router.use('/api/payouts', authenticateGateway({ required: true }), authorizeRole('admin', 'vendor'), paymentsProxy);
+  router.use(
+    ['/api/admin/settlements', '/api/admin/analytics'],
+    authenticateGateway({ required: true }),
+    authorizeRole('admin'),
+    paymentsProxy
+  );
+  router.use('/api/admin/disputes', authenticateGateway({ required: true }), authorizeRole('admin'), ordersProxy);
+  router.use('/api/returns', authenticateGateway({ required: true }), authorizeRole('customer'), ordersProxy);
+  router.use('/api/notifications', authenticateGateway({ required: true }), notificationsProxy);
 
   // 6. Order routes
   // /api/admin/orders -> role: admin

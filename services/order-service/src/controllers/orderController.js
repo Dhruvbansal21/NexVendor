@@ -18,6 +18,7 @@ export async function handleCreateOrder(req, res, next) {
       idempotencyKey: idempotencyKey.trim(),
       items: req.body.items,
       shippingAddress: req.body.shippingAddress,
+      paymentMethod: req.body.paymentMethod,
       correlationId: req.correlationId
     });
 
@@ -81,7 +82,8 @@ export async function handleUpdateStatus(req, res, next) {
       req.params.id,
       req.body.subOrderId,
       req.body.status,
-      req.correlationId
+      req.correlationId,
+      { trackingNumber: req.body.trackingNumber, carrier: req.body.carrier }
     );
     return sendSuccess(res, order, 200);
   } catch (err) {
@@ -120,6 +122,20 @@ export async function handleInternalCustomerStats(req, res, next) {
   try {
     const stats = await orderService.getCustomerStats(req.params.customerId);
     return sendSuccess(res, stats, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleCustomerCancelSubOrder(req, res, next) {
+  try {
+    const order = await orderService.customerCancelSubOrder(
+      req.headers['x-user-id'],
+      req.params.id,
+      req.params.subOrderId,
+      req.correlationId
+    );
+    return sendSuccess(res, order, 200);
   } catch (err) {
     next(err);
   }

@@ -14,7 +14,7 @@ const productSchema = new mongoose.Schema(
     },
     vendorStatus: {
       type: String,
-      enum: ['pending', 'verified', 'rejected'],
+      enum: ['pending', 'verified', 'rejected', 'suspended'],
       default: 'pending',
       index: true
     },

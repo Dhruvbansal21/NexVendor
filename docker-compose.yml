@@ -1,19 +1,219 @@
+# NexVendor — full containerised stack
+#
+#   Dev infra only (run services with `npm run dev:all`):   docker compose up -d mongo rabbitmq
+#   Whole system (what the evaluator / VPS runs):            docker compose up -d --build
+#   Outage demo:  docker compose stop payments-service  ->  place orders  ->  docker compose start payments-service
+#
+# Secrets come from the root .env (never committed): JWT_SECRET, INTERNAL_API_KEY, RABBITMQ_PASSWORD,
+# and optionally STRIPE_SECRET_KEY / SENDGRID_API_KEY. Each service also has its OWN non-secret env file in deploy/env/.
+# Every service owns its own database (marketplace_<service>) — no shared collections.
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    mongo:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+  environment: &service-env
+    INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+    RABBITMQ_URL: amqp://marketplace:${RABBITMQ_PASSWORD:-marketplace}@rabbitmq:5672
+  volumes:
+    - service_logs:/app/logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
+  # ---------------------------------------------------------------- infrastructure
   mongo:
     image: mongo:7.0
     container_name: marketplace_mongo
     restart: unless-stopped
+    # Single-node replica set: enables multi-document transactions (transactional outbox).
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_DATABASE: marketplace_auth
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: marketplace_rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: marketplace
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-marketplace}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # management UI: queue depth during the outage demo
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # ---------------------------------------------------------------- backend services
+  auth-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: auth-service } }
+    image: ${REGISTRY:-nexvendor}/auth-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/auth-service.env
+    environment:
+      <<: *service-env
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+    healthcheck: &hc4001
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 15s
+
+  vendor-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: vendor-service } }
+    image: ${REGISTRY:-nexvendor}/vendor-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/vendor-service.env
+    volumes:
+      - service_logs:/app/logs
+      - kyc_uploads:/app/private_uploads # KYC documents: private volume, never served statically
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  catalogue-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: catalogue-service } }
+    image: ${REGISTRY:-nexvendor}/catalogue-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/catalogue-service.env
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  order-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: order-service } }
+    image: ${REGISTRY:-nexvendor}/order-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/order-service.env
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  payments-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: payments-service } }
+    image: ${REGISTRY:-nexvendor}/payments-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/payments-service.env
+    environment:
+      <<: *service-env
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  notifications-service:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: notifications-service } }
+    image: ${REGISTRY:-nexvendor}/notifications-service:${IMAGE_TAG:-latest}
+    env_file: deploy/env/notifications-service.env
+    environment:
+      <<: *service-env
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  gateway:
+    <<: *service
+    build: { context: ., dockerfile: Dockerfile.service, args: { SERVICE: gateway } }
+    image: ${REGISTRY:-nexvendor}/gateway:${IMAGE_TAG:-latest}
+    env_file: deploy/env/gateway.env
+    environment:
+      <<: *service-env
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    depends_on:
+      - auth-service
+      - vendor-service
+      - catalogue-service
+      - order-service
+      - payments-service
+      - notifications-service
+    ports:
+      - "127.0.0.1:4000:4000" # direct gateway access for tests; the public entrypoint is nginx
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ---------------------------------------------------------------- edge: SPA + reverse proxy + TLS
+  nginx:
+    build: { context: ., dockerfile: Dockerfile.edge }
+    image: ${REGISTRY:-nexvendor}/edge:${IMAGE_TAG:-latest}
+    container_name: marketplace_edge
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Swap to ./nginx/default.tls.conf in production once certbot has issued the certificate.
+      - ${NGINX_CONF:-./nginx/default.conf}:/etc/nginx/templates/default.conf.template:ro
+      - certbot_www:/var/www/certbot:ro
+      - letsencrypt:/etc/letsencrypt:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Issue / renew the Let's Encrypt certificate:  docker compose --profile tls run --rm certbot certonly ...
+  certbot:
+    image: certbot/certbot
+    profiles: ["tls"]
+    volumes:
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    entrypoint: ["sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot; sleep 12h & wait $${!}; done"]
 
 volumes:
   mongo_data:
+  rabbit_data:
+  service_logs:
+  kyc_uploads:
+  certbot_www:
+  letsencrypt:

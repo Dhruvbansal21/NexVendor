@@ -5,6 +5,8 @@ import { orderRouter } from './routes/orderRoutes.js';
 import { vendorOrderRouter } from './routes/vendorOrderRoutes.js';
 import { adminOrderRouter } from './routes/adminOrderRoutes.js';
 import { internalRouter } from './routes/internalRoutes.js';
+import { customerReturnRouter, vendorReturnRouter, adminDisputeRouter } from './routes/returnRoutes.js';
+import { getBroker } from '@marketplace/shared';
 
 export function createApp() {
   const app = express();
@@ -17,12 +19,16 @@ export function createApp() {
       status: 'OK',
       service: 'order-service',
       uptime: process.uptime(),
-      db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
+      db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      broker: getBroker().connected ? 'connected' : 'disconnected'
     });
   });
 
   app.use('/api/orders', orderRouter);
+  app.use('/api/returns', customerReturnRouter);
+  app.use('/api/vendors/me', vendorReturnRouter);
   app.use('/api/vendors/me', vendorOrderRouter);
+  app.use('/api/admin/disputes', adminDisputeRouter);
   app.use('/api/admin/orders', adminOrderRouter);
   app.use('/internal', internalRouter);
 

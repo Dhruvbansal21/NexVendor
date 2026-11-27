@@ -8,6 +8,7 @@ const AUTH_URL = process.env.AUTH_URL || 'http://127.0.0.1:4001';
 const VENDOR_URL = process.env.VENDOR_URL || 'http://127.0.0.1:4002';
 const CATALOGUE_URL = process.env.CATALOGUE_URL || 'http://127.0.0.1:4003';
 const ORDERS_URL = process.env.ORDERS_URL || 'http://127.0.0.1:4004';
+const PAYMENTS_URL = process.env.PAYMENTS_URL || 'http://127.0.0.1:4005';
 
 // 1. Customer Dashboard Composition
 dashboardRouter.get(
@@ -65,7 +66,7 @@ dashboardRouter.get(
       }
 
       // Query vendor orders and catalogue in parallel
-      const [orderStatsRes, catStatsRes] = await Promise.all([
+      const [orderStatsRes, catStatsRes, earningsRes] = await Promise.all([
         internalRequest(
           `${ORDERS_URL}/internal/orders/vendor-stats/${vendor.id}`,
           { method: 'GET', correlationId }
@@ -73,7 +74,11 @@ dashboardRouter.get(
         internalRequest(
           `${CATALOGUE_URL}/internal/stats`,
           { method: 'GET', correlationId }
-        ).catch(() => ({ data: { totalProducts: 0 } }))
+        ).catch(() => ({ data: { totalProducts: 0 } })),
+        internalRequest(
+          `${PAYMENTS_URL}/internal/vendor-earnings/${vendor.id}`,
+          { method: 'GET', correlationId }
+        ).catch(() => ({ data: null }))
       ]);
 
       return sendSuccess(res, {
@@ -84,7 +89,8 @@ dashboardRouter.get(
         totalSalesPaise: orderStatsRes.data.totalSalesPaise || 0,
         totalSubOrders: orderStatsRes.data.totalSubOrders || 0,
         pendingOrders: orderStatsRes.data.pendingOrders || 0,
-        recentOrders: orderStatsRes.data.recentOrders || []
+        recentOrders: orderStatsRes.data.recentOrders || [],
+        earnings: earningsRes.data
       }, 200);
     } catch (err) {
       next(err);
@@ -101,11 +107,12 @@ dashboardRouter.get(
     try {
       const correlationId = req.correlationId;
 
-      const [authStats, vendorStats, catalogueStats, orderStats] = await Promise.all([
+      const [authStats, vendorStats, catalogueStats, orderStats, paymentStats] = await Promise.all([
         internalRequest(`${AUTH_URL}/internal/stats`, { method: 'GET', correlationId }),
         internalRequest(`${VENDOR_URL}/internal/stats`, { method: 'GET', correlationId }),
         internalRequest(`${CATALOGUE_URL}/internal/stats`, { method: 'GET', correlationId }),
-        internalRequest(`${ORDERS_URL}/internal/stats`, { method: 'GET', correlationId })
+        internalRequest(`${ORDERS_URL}/internal/stats`, { method: 'GET', correlationId }),
+        internalRequest(`${PAYMENTS_URL}/internal/stats`, { method: 'GET', correlationId }).catch(() => ({ data: null }))
       ]);
 
       const composed = {
@@ -113,13 +120,17 @@ dashboardRouter.get(
         vendors: vendorStats.data,
         catalogue: catalogueStats.data,
         orders: orderStats.data,
+        payments: paymentStats.data,
         summary: {
           totalUsers: authStats.data.totalUsers,
           totalVendors: vendorStats.data.totalVendors,
           pendingVendors: vendorStats.data.pendingVendors,
           totalProducts: catalogueStats.data.totalProducts,
           totalOrders: orderStats.data.totalOrders,
-          totalRevenuePaise: orderStats.data.totalRevenuePaise
+          totalRevenuePaise: orderStats.data.totalRevenuePaise,
+          platformCommissionPaise: paymentStats.data?.platformCommissionPaise ?? 0,
+          escrowHeldPaise: paymentStats.data?.escrowHeldPaise ?? 0,
+          paidOutPaise: paymentStats.data?.paidOutPaise ?? 0
         }
       };
 

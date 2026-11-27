@@ -3,7 +3,8 @@ import {
   handleCreateOrder,
   handleGetMyOrders,
   handleGetOrderById,
-  handleUpdateStatus
+  handleUpdateStatus,
+  handleCustomerCancelSubOrder
 } from '../controllers/orderController.js';
 import { createOrderSchema, updateStatusSchema, validateBody } from '../validators/orderValidator.js';
 import { extractUserFromHeaders, requireRole } from '@marketplace/shared';
@@ -34,4 +35,5 @@ orderRouter.patch('/:id/sub-orders/:subOrderId/status', requireRole('vendor'), (
   req.body.subOrderId = req.params.subOrderId;
   handleUpdateStatus(req, res, next);
 });
+orderRouter.post('/:id/sub-orders/:subOrderId/cancel', requireRole('customer'), handleCustomerCancelSubOrder);
 orderRouter.get('/:id', handleGetOrderById);

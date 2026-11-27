@@ -7,12 +7,13 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { logger } from '@marketplace/shared';
+import { logger, startMessaging } from '@marketplace/shared';
 
 const PORT = process.env.PORT_VENDOR || 4002;
 
 async function start() {
   await connectDB(process.env.MONGO_URI_VENDOR);
+  await startMessaging('vendor-service');
   const app = createApp();
 
   const server = app.listen(PORT, () => {

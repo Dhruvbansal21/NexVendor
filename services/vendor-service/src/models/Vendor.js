@@ -51,7 +51,7 @@ const vendorSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'verified', 'rejected'],
+      enum: ['pending', 'verified', 'rejected', 'suspended'],
       default: 'pending',
       index: true
     },
@@ -61,7 +61,19 @@ const vendorSchema = new mongoose.Schema(
     },
     commissionPct: {
       type: Number,
-      default: 10
+      default: () => Number(process.env.DEFAULT_COMMISSION_PCT || 10),
+      min: 0,
+      max: 50
+    },
+    // Connected-account id at the payment provider (Stripe Connect acct_..., Razorpay Route acc_...)
+    payoutAccountId: {
+      type: String,
+      default: null,
+      trim: true
+    },
+    suspensionReason: {
+      type: String,
+      default: null
     },
     kycDocs: [kycDocSchema],
     verifiedAt: {

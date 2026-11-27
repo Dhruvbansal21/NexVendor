@@ -3,7 +3,8 @@ import {
   handleReserveStock,
   handleReleaseStock,
   handleSyncVendorStatus,
-  handleInternalStats
+  handleInternalStats,
+  handleCheckStock
 } from '../controllers/catalogueController.js';
 import {
   reserveStockSchema,
@@ -16,6 +17,7 @@ export const internalRouter = Router();
 
 internalRouter.use(requireInternalKey);
 
+internalRouter.post('/stock/check', validateBody(reserveStockSchema), handleCheckStock);
 internalRouter.post('/stock/reserve', validateBody(reserveStockSchema), handleReserveStock);
 internalRouter.post('/stock/release', validateBody(releaseStockSchema), handleReleaseStock);
 internalRouter.post('/vendors/:id/status-changed', handleSyncVendorStatus);

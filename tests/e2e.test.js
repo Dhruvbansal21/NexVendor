@@ -32,6 +32,23 @@ async function api(path, options = {}) {
   return { status: res.status, headers: res.headers, body };
 }
 
+/** Poll until fn() returns a truthy value (the order saga is asynchronous: payment -> stock -> confirm). */
+async function waitFor(fn, { timeout = 20000, interval = 400, label = 'condition' } = {}) {
+  const start = Date.now();
+  let last;
+  while (Date.now() - start < timeout) {
+    last = await fn();
+    if (last) return last;
+    await new Promise((r) => setTimeout(r, interval));
+  }
+  throw new Error(`Timed out waiting for ${label}`);
+}
+
+const orderIsConfirmed = (token, id) => async () => {
+  const r = await api(`/api/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+  return r.body?.data?.status === 'confirmed' ? r.body.data : null;
+};
+
 beforeAll(async () => {
   // Ensure fresh seed baseline
   execSync('node scripts/seed.js', { stdio: 'pipe' });
@@ -217,6 +234,10 @@ describe('Core Verification Test Suite (T1 - T18)', () => {
     });
     expect([200, 201]).toContain(res1.status);
     const orderId1 = res1.body.data._id;
+    expect(res1.body.data.status).toBe('pending_payment');
+
+    // Saga: payment captured -> stock reserved -> order confirmed
+    await waitFor(orderIsConfirmed(customerToken, orderId1), { label: 'order confirmation' });
 
     // Verify stock decremented by 2
     const pRes2 = await api('/api/products/000000000000000000000202');
@@ -235,7 +256,8 @@ describe('Core Verification Test Suite (T1 - T18)', () => {
     expect(res2.headers.get('idempotent-replay')).toBe('true');
     expect(res2.body.data._id).toBe(orderId1);
 
-    // Verify stock NOT decremented a second time
+    // Verify stock NOT decremented a second time (give any stray event time to land)
+    await new Promise((r) => setTimeout(r, 1500));
     const pRes3 = await api('/api/products/000000000000000000000202');
     expect(pRes3.body.data.stock).toBe(initialStock - 2);
   });
@@ -397,6 +419,9 @@ describe('Core Verification Test Suite (T1 - T18)', () => {
     const subOrder = order.subOrders[0];
     const subOrderId = subOrder.id || subOrder._id;
 
+    // Saga: wait for payment + stock reservation + confirmation
+    await waitFor(orderIsConfirmed(customerToken, orderId), { label: 'order confirmation' });
+
     // Verify stock was reduced
     const p2 = await api('/api/products/000000000000000000000207');
     expect(p2.body.data.stock).toBe(initialStock - 2);
@@ -412,7 +437,11 @@ describe('Core Verification Test Suite (T1 - T18)', () => {
     });
     expect(cancelRes.status).toBe(200);
 
-    // 4. Verify stock has been restored (+2)
+    // 4. Verify stock has been restored (+2) by the suborder.cancelled event
+    await waitFor(
+      async () => (await api('/api/products/000000000000000000000207')).body.data.stock === initialStock,
+      { label: 'stock release' }
+    );
     const p3 = await api('/api/products/000000000000000000000207');
     expect(p3.body.data.stock).toBe(initialStock);
   });

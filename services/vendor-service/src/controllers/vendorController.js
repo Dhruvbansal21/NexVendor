@@ -136,3 +136,35 @@ export async function handleInternalStats(req, res, next) {
     next(err);
   }
 }
+
+export async function handleSuspend(req, res, next) {
+  try {
+    return sendSuccess(res, await vendorService.suspendVendor(req.params.id, req.body.reason, req.correlationId), 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleReinstate(req, res, next) {
+  try {
+    return sendSuccess(res, await vendorService.reinstateVendor(req.params.id, req.correlationId), 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleSetCommission(req, res, next) {
+  try {
+    return sendSuccess(res, await vendorService.setCommission(req.params.id, req.body.commissionPct), 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleUpdateMe(req, res, next) {
+  try {
+    return sendSuccess(res, await vendorService.updateMyProfile(req.user.id, req.body), 200);
+  } catch (err) {
+    next(err);
+  }
+}

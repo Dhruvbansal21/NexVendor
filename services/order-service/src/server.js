@@ -7,12 +7,33 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { logger } from '@marketplace/shared';
+import { logger, startMessaging, startConsumer } from '@marketplace/shared';
+import {
+  onPaymentSucceeded,
+  onPaymentFailed,
+  onStockReserved,
+  onStockFailed,
+  onPaymentRefunded
+} from './services/orderService.js';
+import { onRefundCompleted } from './services/returnService.js';
 
 const PORT = process.env.PORT_ORDERS || 4004;
 
 async function start() {
   await connectDB(process.env.MONGO_URI_ORDERS);
+  await startMessaging('order-service');
+  await startConsumer({
+    queue: 'orders.q',
+    serviceName: 'Order-Service',
+    handlers: {
+      'payment.succeeded': onPaymentSucceeded,
+      'payment.failed': onPaymentFailed,
+      'stock.reserved': onStockReserved,
+      'stock.failed': onStockFailed,
+      'payment.refunded': onPaymentRefunded,
+      'refund.completed': onRefundCompleted
+    }
+  });
   const app = createApp();
 
   const server = app.listen(PORT, () => {

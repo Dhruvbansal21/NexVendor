@@ -86,7 +86,10 @@ const subOrderSchema = new mongoose.Schema(
       default: 'pending',
       index: true
     },
-    statusHistory: [statusHistorySchema]
+    statusHistory: [statusHistorySchema],
+    trackingNumber: { type: String, default: null },
+    carrier: { type: String, default: null },
+    deliveredAt: { type: Date, default: null }
   },
   {
     toJSON: {
@@ -138,10 +141,34 @@ const orderSchema = new mongoose.Schema(
       type: String,
       default: 'INR'
     },
+    // Order lifecycle driven by the payment/stock saga:
+    //   pending_payment -> processing (paid) -> confirmed (stock reserved)
+    //   pending_payment -> payment_failed        processing -> cancelled (stock failed, refunded)
+    status: {
+      type: String,
+      enum: ['pending_payment', 'processing', 'confirmed', 'payment_failed', 'cancelled'],
+      default: 'pending_payment',
+      index: true
+    },
     paymentStatus: {
       type: String,
-      default: 'demo_paid'
+      enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'],
+      default: 'pending'
     },
+    paymentMethod: { type: String, default: 'demo_card' },
+    paymentId: { type: String, default: null },
+    failureReason: { type: String, default: null },
+    refundedAmount: { type: Number, default: 0 },
+    refunds: [
+      {
+        refundId: { type: String, required: true },
+        amount: { type: Number, required: true },
+        subOrderId: { type: String, default: null },
+        reason: { type: String, default: '' },
+        at: { type: Date, default: Date.now },
+        _id: false
+      }
+    ],
     shippingAddress: {
       type: shippingAddressSchema,
       required: true

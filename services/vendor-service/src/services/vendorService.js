@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Vendor } from '../models/Vendor.js';
-import { conflict, notFound, forbidden, internalRequest, logger } from '@marketplace/shared';
+import { conflict, notFound, forbidden, internalRequest, logger, emitEvent } from '@marketplace/shared';
 
 function generateSlug(text) {
   return text
@@ -141,6 +141,7 @@ export async function verifyVendor(vendorId, correlationId) {
     logger.warn({ err: err.message, vendorId }, '[Vendor-Service] Failed to notify catalogue service of status change');
   }
 
+  await emitStatusChanged(vendor, correlationId);
   return vendor.toJSON();
 }
 
@@ -166,6 +167,7 @@ export async function rejectVendor(vendorId, reason, correlationId) {
     logger.warn({ err: err.message, vendorId }, '[Vendor-Service] Failed to notify catalogue service of status change');
   }
 
+  await emitStatusChanged(vendor, correlationId, reason);
   return vendor.toJSON();
 }
 
@@ -202,18 +204,96 @@ export async function getVendorByUserId(userId) {
   return vendor.toJSON();
 }
 
+async function emitStatusChanged(vendor, correlationId, reason = null) {
+  await emitEvent(
+    'vendor.status_changed',
+    {
+      vendorId: vendor._id.toString(),
+      userId: vendor.userId.toString(),
+      storeName: vendor.storeName,
+      status: vendor.status,
+      reason
+    },
+    {
+      dedupeKey: `vendor.status_changed:${vendor._id}:${vendor.status}:${Date.now()}`,
+      correlationId
+    }
+  );
+}
+
+async function syncCatalogue(vendor, correlationId) {
+  const catalogueUrl = process.env.CATALOGUE_URL || 'http://127.0.0.1:4003';
+  try {
+    await internalRequest(`${catalogueUrl}/internal/vendors/${vendor._id}/status-changed`, {
+      method: 'POST',
+      body: { status: vendor.status, storeName: vendor.storeName },
+      correlationId
+    });
+  } catch (err) {
+    logger.warn({ err: err.message, vendorId: String(vendor._id) }, '[Vendor-Service] Failed to notify catalogue service of status change');
+  }
+}
+
+/** Admin: suspend a store. Hides its catalogue and holds its payouts (escrow stays intact). */
+export async function suspendVendor(vendorId, reason, correlationId) {
+  const vendor = await Vendor.findById(vendorId);
+  if (!vendor) throw notFound('Vendor not found', 'VENDOR_NOT_FOUND');
+  if (vendor.status !== 'verified') {
+    throw conflict('Only verified vendors can be suspended', 'INVALID_VENDOR_STATE');
+  }
+  vendor.status = 'suspended';
+  vendor.suspensionReason = reason;
+  await vendor.save();
+  await syncCatalogue(vendor, correlationId);
+  await emitStatusChanged(vendor, correlationId, reason);
+  return vendor.toJSON();
+}
+
+/** Admin: lift a suspension. */
+export async function reinstateVendor(vendorId, correlationId) {
+  const vendor = await Vendor.findById(vendorId);
+  if (!vendor) throw notFound('Vendor not found', 'VENDOR_NOT_FOUND');
+  if (vendor.status !== 'suspended') throw conflict('Vendor is not suspended', 'INVALID_VENDOR_STATE');
+  vendor.status = 'verified';
+  vendor.suspensionReason = null;
+  await vendor.save();
+  await syncCatalogue(vendor, correlationId);
+  await emitStatusChanged(vendor, correlationId);
+  return vendor.toJSON();
+}
+
+/** Admin commission rule: applies to FUTURE orders only (the ledger snapshots the rate at sale time). */
+export async function setCommission(vendorId, commissionPct) {
+  const vendor = await Vendor.findByIdAndUpdate(vendorId, { $set: { commissionPct } }, { new: true, runValidators: true });
+  if (!vendor) throw notFound('Vendor not found', 'VENDOR_NOT_FOUND');
+  return vendor.toJSON();
+}
+
+/** Vendor self-service profile edit (payout account, contact, description). */
+export async function updateMyProfile(userId, patch) {
+  const vendor = await Vendor.findOne({ userId });
+  if (!vendor) throw notFound('Vendor profile not found for this user', 'VENDOR_NOT_FOUND');
+  for (const k of ['payoutAccountId', 'description', 'contactPhone', 'contactEmail']) {
+    if (patch[k] !== undefined) vendor[k] = patch[k];
+  }
+  await vendor.save();
+  return vendor.toJSON();
+}
+
 export async function getStats() {
-  const [totalVendors, pendingVendors, verifiedVendors, rejectedVendors] = await Promise.all([
+  const [totalVendors, pendingVendors, verifiedVendors, rejectedVendors, suspendedVendors] = await Promise.all([
     Vendor.countDocuments(),
     Vendor.countDocuments({ status: 'pending' }),
     Vendor.countDocuments({ status: 'verified' }),
-    Vendor.countDocuments({ status: 'rejected' })
+    Vendor.countDocuments({ status: 'rejected' }),
+    Vendor.countDocuments({ status: 'suspended' })
   ]);
 
   return {
     totalVendors,
     pendingVendors,
     verifiedVendors,
-    rejectedVendors
+    rejectedVendors,
+    suspendedVendors
   };
 }

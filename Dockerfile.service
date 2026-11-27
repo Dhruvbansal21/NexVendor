@@ -1,0 +1,23 @@
+# One image recipe for every backend service:  docker build -f Dockerfile.service --build-arg SERVICE=order-service .
+# Each service is built and deployed independently; only @marketplace/shared (logger, broker, outbox) is common code.
+FROM node:22-alpine AS deps
+ARG SERVICE
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY services/${SERVICE}/package.json services/${SERVICE}/package.json
+RUN npm ci --omit=dev --workspace=packages/shared --workspace=services/${SERVICE} && npm cache clean --force
+
+FROM node:22-alpine
+ARG SERVICE
+ENV NODE_ENV=production \
+    SERVICE=${SERVICE}
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages ./packages
+COPY services/${SERVICE} ./services/${SERVICE}
+RUN mkdir -p /app/logs /app/private_uploads && chown -R node:node /app/logs /app/private_uploads
+USER node
+# Compose supplies a per-service healthcheck (each service listens on its own port).
+CMD ["sh", "-c", "exec node services/${SERVICE}/src/server.js"]

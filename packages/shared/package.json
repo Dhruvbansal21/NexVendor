@@ -7,10 +7,12 @@
     ".": "./index.js"
   },
   "dependencies": {
+    "amqplib": "^2.4.2",
+    "dotenv": "^16.4.7",
+    "mongoose": "^8.8.4",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
     "pino-pretty": "^13.0.0",
-    "zod": "^3.23.8",
-    "dotenv": "^16.4.7"
+    "zod": "^3.23.8"
   }
 }

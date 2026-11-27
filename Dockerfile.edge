@@ -1,0 +1,15 @@
+# Edge image: builds the React SPA and serves it behind Nginx, which also reverse-proxies /api to the gateway,
+# terminates TLS (Let's Encrypt) and rate-limits.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY frontend/package.json frontend/package.json
+RUN npm ci --workspace=frontend --include-workspace-root=false
+COPY frontend ./frontend
+ENV VITE_API_BASE_URL=/api
+RUN npm run build -w frontend
+
+FROM nginx:1.27-alpine
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
+COPY nginx/default.conf /etc/nginx/templates/default.conf.template
+EXPOSE 80 443

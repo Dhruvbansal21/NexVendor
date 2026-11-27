@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.git
+.github
+logs
+frontend/dist
+private_uploads
+.env
+.env.*
+!.env.example
+docs
+tests
+*.md

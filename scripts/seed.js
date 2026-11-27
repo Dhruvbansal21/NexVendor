@@ -19,6 +19,7 @@ async function seed() {
   const uriVendor = getMongoUri('MONGO_URI_VENDOR', 'marketplace_vendor');
   const uriCat = getMongoUri('MONGO_URI_CATALOGUE', 'marketplace_catalogue');
   const uriOrders = getMongoUri('MONGO_URI_ORDERS', 'marketplace_orders');
+  const uriPayments = getMongoUri('MONGO_URI_PAYMENTS', 'marketplace_payments');
 
   console.log(`- Auth DB: ${sanitizeMongoUri(uriAuth)}`);
   console.log(`- Vendor DB: ${sanitizeMongoUri(uriVendor)}`);
@@ -29,6 +30,7 @@ async function seed() {
   const connVendor = await mongoose.createConnection(uriVendor, getMongoOptions()).asPromise();
   const connCat = await mongoose.createConnection(uriCat, getMongoOptions()).asPromise();
   const connOrders = await mongoose.createConnection(uriOrders, getMongoOptions()).asPromise();
+  const connPayments = await mongoose.createConnection(uriPayments, getMongoOptions()).asPromise();
 
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
@@ -114,6 +116,7 @@ async function seed() {
       contactPhone: '+919811122233',
       status: 'verified',
       commissionPct: 10,
+      payoutAccountId: 'acct_demo_technest',
       kycDocs: [
         {
           docId: 'doc-technest-01',
@@ -137,7 +140,8 @@ async function seed() {
       contactEmail: 'vendor2@demo.test',
       contactPhone: '+919844455566',
       status: 'verified',
-      commissionPct: 10,
+      commissionPct: 12.5,
+      payoutAccountId: 'acct_demo_desithreads',
       kycDocs: [
         {
           docId: 'doc-threads-01',
@@ -417,7 +421,9 @@ async function seed() {
       idempotencyKey: 'seed-idempotency-key-001',
       totalAmount: 429800, // ₹4,298.00
       currency: 'INR',
-      paymentStatus: 'demo_paid',
+      status: 'confirmed',
+      paymentStatus: 'paid',
+      paymentMethod: 'demo_card',
       shippingAddress: {
         fullName: 'Aarav Sharma',
         street: '42 MG Road, Indiranagar',
@@ -481,7 +487,9 @@ async function seed() {
       idempotencyKey: 'seed-idempotency-key-002',
       totalAmount: 119900,
       currency: 'INR',
-      paymentStatus: 'demo_paid',
+      status: 'confirmed',
+      paymentStatus: 'paid',
+      paymentMethod: 'demo_card',
       shippingAddress: {
         fullName: 'Priya Patel',
         street: '15 Nehru Nagar',
@@ -498,6 +506,7 @@ async function seed() {
           storeName: 'Desi Threads',
           subtotal: 119900,
           status: 'delivered',
+          deliveredAt: new Date(Date.now() - 86400000),
           statusHistory: [
             { status: 'pending', timestamp: new Date(Date.now() - 86400000 * 5), updatedBy: c2Id.toString() },
             { status: 'confirmed', timestamp: new Date(Date.now() - 86400000 * 4), updatedBy: '000000000000000000000020' },
@@ -526,7 +535,9 @@ async function seed() {
       idempotencyKey: 'seed-idempotency-key-003',
       totalAmount: 189900,
       currency: 'INR',
-      paymentStatus: 'demo_paid',
+      status: 'confirmed',
+      paymentStatus: 'paid',
+      paymentMethod: 'demo_card',
       shippingAddress: {
         fullName: 'Aarav Sharma',
         street: '42 MG Road, Indiranagar',
@@ -569,6 +580,69 @@ async function seed() {
     );
   }
 
+  // 5. PAYMENTS: payment + escrow ledger for every seeded order (so reconciliation balances from a fresh seed)
+  console.log('Seeding Payments, Escrow Ledger and Stock Reservations...');
+  // The payments database is derived data for the seeded orders: reset it so reruns stay deterministic
+  // and no payout/refund from an earlier run can disagree with the freshly reset ledger.
+  for (const name of ['payments', 'ledgerentries', 'refunds', 'payouts', 'adjustments', 'payoutruns']) {
+    await connPayments.collection(name).deleteMany({});
+  }
+  const commissionByVendor = { [v1Id.toString()]: 10, [v2Id.toString()]: 12.5 };
+  const holdDays = Number(process.env.PAYOUT_HOLD_DAYS ?? 7);
+  for (const o of ordersData) {
+    const paymentId = new mongoose.Types.ObjectId();
+    await connPayments.collection('payments').insertOne({
+      _id: paymentId,
+      orderId: o._id,
+      customerId: o.customerId,
+      amount: o.totalAmount,
+      currency: 'INR',
+      status: 'captured',
+      escrow: 'held',
+      provider: 'demo',
+      providerRef: 'pay_demo_seed_' + o._id.toString().slice(-6),
+      failureReason: null,
+      refundedAmount: 0,
+      capturedAt: o.createdAt,
+      createdAt: o.createdAt,
+      updatedAt: o.createdAt
+    });
+    for (const sub of o.subOrders) {
+      const pct = commissionByVendor[sub.vendorId.toString()];
+      const delivered = sub.status === 'delivered';
+      await connPayments.collection('ledgerentries').insertOne({
+        orderId: o._id,
+        subOrderId: sub._id,
+        vendorId: sub.vendorId,
+        paymentId,
+        gross: sub.subtotal,
+        commissionPct: pct,
+        commission: Math.round((sub.subtotal * Math.round(pct * 100)) / 10000),
+        refundedGross: 0,
+        commissionReversed: 0,
+        status: delivered ? 'releasable' : 'held',
+        deliveredAt: delivered ? sub.deliveredAt : null,
+        holdUntil: delivered ? new Date(sub.deliveredAt.getTime() + holdDays * 86400000) : null,
+        payoutId: null,
+        createdAt: o.createdAt,
+        updatedAt: o.createdAt
+      });
+    }
+    await connCat.collection('reservations').updateOne(
+      { orderId: o._id.toString() },
+      {
+        $set: {
+          orderId: o._id.toString(),
+          status: 'reserved',
+          lines: o.subOrders.flatMap((sub) =>
+            sub.items.map((i) => ({ subOrderId: sub._id.toString(), productId: i.productId, qty: i.qty, released: false }))
+          )
+        }
+      },
+      { upsert: true }
+    );
+  }
+
   // Count summaries
   const [totalUsers, totalVendors, totalProducts, totalOrders] = await Promise.all([
     connAuth.collection('users').countDocuments(),
@@ -581,7 +655,8 @@ async function seed() {
     connAuth.close(),
     connVendor.close(),
     connCat.close(),
-    connOrders.close()
+    connOrders.close(),
+    connPayments.close()
   ]);
 
   console.log('\n======================================================');

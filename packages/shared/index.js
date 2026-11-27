@@ -8,3 +8,5 @@ export * from './internalOnly.js';
 export * from './internalClient.js';
 export * from './eventBus.js';
 export * from './db.js';
+export * from './broker.js';
+export * from './messaging.js';

@@ -29,6 +29,30 @@ export function createApp() {
     });
   });
 
+  // Aggregated health: one call shows which service is down (used by the outage demo)
+  app.get('/health/all', async (req, res) => {
+    const targets = {
+      auth: process.env.AUTH_URL || 'http://127.0.0.1:4001',
+      vendor: process.env.VENDOR_URL || 'http://127.0.0.1:4002',
+      catalogue: process.env.CATALOGUE_URL || 'http://127.0.0.1:4003',
+      orders: process.env.ORDERS_URL || 'http://127.0.0.1:4004',
+      payments: process.env.PAYMENTS_URL || 'http://127.0.0.1:4005',
+      notifications: process.env.NOTIFICATIONS_URL || 'http://127.0.0.1:4006'
+    };
+    const entries = await Promise.all(
+      Object.entries(targets).map(async ([name, url]) => {
+        try {
+          const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(4000) });
+          return [name, await r.json()];
+        } catch (err) {
+          return [name, { status: 'DOWN', error: err.message }];
+        }
+      })
+    );
+    const services = Object.fromEntries(entries);
+    res.status(Object.values(services).every((s) => s.status === 'OK') ? 200 : 503).json({ gateway: 'OK', services });
+  });
+
   // Mount dashboard composition routes (P6)
   app.use('/api/dashboard', dashboardRouter);
 

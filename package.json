@@ -9,10 +9,13 @@
     "frontend"
   ],
   "scripts": {
-    "dev:all": "concurrently -n \"gw,auth,vendor,cat,order,front\" -c \"cyan,blue,magenta,green,yellow,red\" \"npm run dev -w services/gateway\" \"npm run dev -w services/auth-service\" \"npm run dev -w services/vendor-service\" \"npm run dev -w services/catalogue-service\" \"npm run dev -w services/order-service\" \"npm run dev -w frontend\"",
-    "dev:backend": "concurrently -n \"gw,auth,vendor,cat,order\" -c \"cyan,blue,magenta,green,yellow\" \"npm run dev -w services/gateway\" \"npm run dev -w services/auth-service\" \"npm run dev -w services/vendor-service\" \"npm run dev -w services/catalogue-service\" \"npm run dev -w services/order-service\"",
+    "dev:all": "concurrently -n \\\"gw,auth,vendor,cat,order,pay,notif,front\\\" -c \\\"cyan,blue,magenta,green,yellow,white,gray,red\\\" \\\"npm run dev -w services/gateway\\\" \\\"npm run dev -w services/auth-service\\\" \\\"npm run dev -w services/vendor-service\\\" \\\"npm run dev -w services/catalogue-service\\\" \\\"npm run dev -w services/order-service\\\" \\\"npm run dev -w services/payments-service\\\" \\\"npm run dev -w services/notifications-service\\\" \\\"npm run dev -w frontend\\\"",
+    "dev:backend": "concurrently -n \\\"gw,auth,vendor,cat,order,pay,notif\\\" -c \\\"cyan,blue,magenta,green,yellow,white,gray\\\" \\\"npm run dev -w services/gateway\\\" \\\"npm run dev -w services/auth-service\\\" \\\"npm run dev -w services/vendor-service\\\" \\\"npm run dev -w services/catalogue-service\\\" \\\"npm run dev -w services/order-service\\\" \\\"npm run dev -w services/payments-service\\\" \\\"npm run dev -w services/notifications-service\\\"",
     "seed": "node scripts/seed.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "infra": "docker compose up -d rabbitmq",
+    "test:unit": "vitest run services/payments-service/tests",
+    "test:e2e": "vitest run tests/e2e.test.js tests/saga.test.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
