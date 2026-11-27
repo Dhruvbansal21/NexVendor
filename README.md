@@ -1,202 +1,114 @@
-# NexVendor — Distributed Multi-Vendor Marketplace Platform
+# NexVendor — Multi-Vendor Marketplace with Split Payments, Vendor Payouts & Microservices
 
-A production-grade, distributed multi-vendor e-commerce platform built as an event-ready microservices architecture. Implements real-world multi-vendor workflows: isolated databases per domain, role-based access control, vendor onboarding with private KYC verification, atomic multi-item stock reservation with compensating sagas, idempotent checkout grouping orders into vendor sub-orders, state machine transitions, and cross-service dashboard aggregations.
+Independent vendors onboard (KYC), list products and fulfil orders; customers shop across vendors in **one cart and one
+payment**; the platform holds the money in escrow, takes a commission and pays vendors out on a schedule. Returns,
+refunds and disputes adjust future payouts. Seven services communicate over **RabbitMQ** with a **transactional outbox**,
+idempotent consumers and a **saga with compensating actions**.
+
+> Course project 18 ("Multi-Vendor Marketplace with Vendor Payouts & Microservices"). Deep dives:
+> [Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) ·
+> [Design Q&A](docs/DESIGN_QA.md) · [Status & test evidence](docs/STATUS.md)
 
 ---
 
-## 1. System Architecture
+## 1. Architecture
 
 ```mermaid
 flowchart TB
-  subgraph Client Tier
-    FE["React 18 + TS + Tailwind<br/>(Port 5173)"]
-  end
-
-  subgraph Gateway Tier
-    GW["API Gateway<br/>Express Proxy & Dashboards<br/>(Port 4000)"]
-  end
-
-  subgraph Microservices Tier
-    AUTH["Auth Service<br/>JWT & RBAC<br/>(Port 4001)"]
-    VEN["Vendor Service<br/>KYC & Verification<br/>(Port 4002)"]
-    CAT["Catalogue Service<br/>Products & Stock<br/>(Port 4003)"]
-    ORD["Order Service<br/>Sub-Orders & Saga<br/>(Port 4004)"]
-  end
-
-  subgraph Data Tier (MongoDB 27017)
-    DB_AUTH[("marketplace_auth")]
-    DB_VEN[("marketplace_vendor")]
-    DB_CAT[("marketplace_catalogue")]
-    DB_ORD[("marketplace_orders")]
-  end
-
-  FE -->|Public REST + JWT| GW
-  GW -->|Proxy /api/auth| AUTH
-  GW -->|Proxy /api/vendors| VEN
-  GW -->|Proxy /api/catalogue & /api/products| CAT
-  GW -->|Proxy /api/orders| ORD
-  GW -->|Dashboard Aggregation| AUTH & VEN & CAT & ORD
-
-  AUTH --> DB_AUTH
-  VEN --> DB_VEN
-  CAT --> DB_CAT
-  ORD --> DB_ORD
-
-  ORD -.->|Internal HTTP: /internal/stock/reserve & release| CAT
-  VEN -.->|Internal HTTP: /internal/vendors/:id/status-changed| CAT
+  FE["React 18 SPA"] --> NG["Nginx edge (TLS, rate limit)"] --> GW["API Gateway :4000"]
+  GW --> AUTH["Auth :4001"] & VEN["Vendor :4002"] & CAT["Catalogue :4003"] & ORD["Orders :4004"] & PAY["Payments :4005"] & NOT["Notifications :4006"]
+  MQ{{"RabbitMQ"}}
+  VEN & CAT & ORD & PAY -- "outbox" --> MQ
+  MQ -- "idempotent consumers" --> CAT & ORD & PAY & NOT
+  DB[("MongoDB: one database per service")]
+  AUTH & VEN & CAT & ORD & PAY & NOT --> DB
 ```
 
----
+The order saga (details in [ARCHITECTURE §3](docs/ARCHITECTURE.md)):
 
-## 2. Port & Service Mapping
+`POST /api/orders` → **order.created** → payments captures into escrow → **payment.succeeded** → catalogue reserves stock →
+**stock.reserved** → order **confirmed**. Card declined → `payment.failed` (nothing to undo). Stock lost in a race →
+`stock.failed` → **automatic refund** (compensation). Delivery starts the escrow-release clock; a settlement run pays the
+vendor `gross − commission − refunds − adjustments`.
 
-| Component | Port | Technology | Database / Store | Responsibilities |
-|---|---|---|---|---|
-| **Frontend** | `5173` | React 18, Vite, TypeScript, Tailwind CSS, RTK Query | Browser `localStorage` (Auth & Cart) | 14 responsive pages, customer catalogue, multi-vendor cart, idempotent checkout, vendor & admin portals |
-| **API Gateway** | `4000` | Node.js (ESM), Express, `http-proxy-middleware`, `cors`, `helmet` | Stateless | Reverse proxy, rate limiting, JWT RBAC verification, header propagation (`x-user-id`, `x-correlation-id`), composite dashboards |
-| **Auth Service** | `4001` | Node.js (ESM), Express, Mongoose, Zod, bcryptjs, jsonwebtoken | `marketplace_auth` | User registration, password hashing, JWT issue, profile lookup |
-| **Vendor Service** | `4002` | Node.js (ESM), Express, Mongoose, Multer (private uploads) | `marketplace_vendor` | Store onboarding, private KYC document streaming, admin verify/reject, catalogue status synchronization |
-| **Catalogue Service** | `4003` | Node.js (ESM), Express, Mongoose, Zod | `marketplace_catalogue` | Product CRUD, category aggregation, atomic stock reservation (`$inc: -qty`), compensating release, verified vendor guards |
-| **Order Service** | `4004` | Node.js (ESM), Express, Mongoose, Zod | `marketplace_orders` | Idempotent checkout (`Idempotency-Key` unique index), sub-order grouping, mini-saga stock compensation, finite state machine |
-| **Database Tier** | Cloud / Local | MongoDB 7.x Community / MongoDB Atlas | 4 isolated databases | Domain boundary isolation (`marketplace_auth`, `marketplace_vendor`, `marketplace_catalogue`, `marketplace_orders`) |
+## 2. Services
 
----
+| Component | Port | Owns | Responsibility |
+|---|---|---|---|
+| Frontend | 5173 (dev) / nginx 80,443 | — | Storefront, vendor portal (orders, returns, earnings), admin console (vendors, commission, settlements, disputes), Recharts analytics |
+| Gateway | 4000 | — | JWT + RBAC, rate limiting, correlation id, composite dashboards, `/health/all` |
+| Auth | 4001 | `marketplace_auth` | Users, JWT |
+| Vendor | 4002 | `marketplace_vendor` | Onboarding, private KYC, verify/reject/**suspend**, **commission %**, payout account |
+| Catalogue | 4003 | `marketplace_catalogue` | Products, non-reserving stock check, **post-payment reservation**, release |
+| Orders | 4004 | `marketplace_orders` | Idempotent checkout, sub-orders, state machine, **returns & disputes** |
+| **Payments** | 4005 | `marketplace_payments` | Capture, **escrow ledger**, commission, refunds, adjustments, **payouts**, reconciliation |
+| **Notifications** | 4006 | `marketplace_notifications` | Event-driven in-app notifications + SendGrid email |
+| **RabbitMQ** | 5672 / 15672 | — | Topic exchange, durable queues, retry + dead-letter queues |
 
-## 3. Prerequisites & Environment Setup
+## 3. Quick start (local development)
 
-- **Node.js**: `v20.x` or `v22.x`
-- **MongoDB**: MongoDB Atlas (Cloud Cluster) or local MongoDB on `127.0.0.1:27017`
-- **npm**: `v10.x+` (uses npm workspaces)
-
-### Cloud MongoDB Setup (MongoDB Atlas)
-
-The platform supports MongoDB Atlas Cloud clusters out-of-the-box:
-
-1. Create a free cluster on [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
-2. Under **Network Access**, whitelist your IP address (or `0.0.0.0/0` for cloud deployment).
-3. Under **Database Access**, create a database user and password.
-4. Click **Connect** → **Drivers** (Node.js) and copy the connection string.
-5. In your `.env` file, set `MONGODB_URI`:
-   ```env
-   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
-   ```
-   *Each microservice will automatically route to its isolated database (`marketplace_auth`, `marketplace_vendor`, `marketplace_catalogue`, `marketplace_orders`) on your cluster.*
-
-### Configuration (`.env`)
-
-Copy `.env.example` to create your local `.env`:
-```bash
-cp .env.example .env
-```
-
-```env
-# Cloud MongoDB (Option A - Recommended)
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
-
-# Or Local MongoDB (Option B - Fallback)
-# MONGO_URI_AUTH=mongodb://127.0.0.1:27017/marketplace_auth
-# MONGO_URI_VENDOR=mongodb://127.0.0.1:27017/marketplace_vendor
-# MONGO_URI_CATALOGUE=mongodb://127.0.0.1:27017/marketplace_catalogue
-# MONGO_URI_ORDERS=mongodb://127.0.0.1:27017/marketplace_orders
-
-JWT_SECRET=change-me-production-secret-key-32chars-min
-JWT_EXPIRES_IN=1d
-INTERNAL_API_KEY=change-me-internal-service-secret-key
-
-AUTH_URL=http://127.0.0.1:4001
-VENDOR_URL=http://127.0.0.1:4002
-CATALOGUE_URL=http://127.0.0.1:4003
-ORDERS_URL=http://127.0.0.1:4004
-CORS_ORIGIN=http://localhost:5173
-KYC_UPLOAD_DIR=./private_uploads
-SEED_DEMO_PASSWORD=Demo@12345
-```
-
----
-
-## 4. Quick Start Commands
+Prerequisites: Node 20/22, Docker (for RabbitMQ), a MongoDB (Atlas works; transactions need a replica set, which Atlas is).
 
 ```bash
-# 1. Install dependencies across all monorepo packages, services, and frontend
 npm install
-
-# 2. (Optional) Start MongoDB using Docker Compose if not running natively
-docker compose up -d mongo
-
-# 3. Seed deterministic demo data (idempotent, safe to run repeatedly)
-npm run seed
-
-# 4. Start all services and frontend concurrently
-npm run dev:all
-
-# Alternatively, start backend services only:
-npm run dev:backend
+cp .env.example .env          # set MONGO_URI_* (or MONGODB_URI), JWT_SECRET, INTERNAL_API_KEY
+docker compose up -d rabbitmq # broker (use `docker compose up -d mongo rabbitmq` for a local DB too)
+npm run seed                  # idempotent demo data (resets demo payments/ledger)
+npm run dev:all               # gateway + 6 services + frontend
 ```
 
----
+Open http://localhost:5173. Demo password for every account: `Demo@12345`.
 
-## 5. Demo Accounts & Credentials
+| Role | Email | Notes |
+|---|---|---|
+| Admin | `admin@demo.test` | vendors, commission, payouts, disputes |
+| Vendor | `vendor1@demo.test` | TechNest (verified, 10% commission) |
+| Vendor | `vendor2@demo.test` | Desi Threads (verified, 12.5%) |
+| Vendor | `vendor3@demo.test` | Green Basket (pending KYC) |
+| Customer | `customer1@demo.test`, `customer2@demo.test`, `customer3@demo.test` | |
 
-All demo accounts use the standard dev password: `Demo@12345`
+**Try the money flow in 2 minutes:** as `customer1` buy from two stores at checkout (use *Declined card (demo)* once to see
+the safe failure) → as each vendor mark the sub-order *confirmed → packed → shipped → delivered* → as `admin` open
+**Settlements & Payouts**, tick *ignore the 7-day hold window*, **Run payouts now**, then **Reconcile books**.
 
-| Role | Name | Email | Store / Status | Key Capabilities |
-|---|---|---|---|---|
-| **Admin** | Super Administrator | `admin@demo.test` | System Admin | KYC verification/rejection, global orders, platform dashboard |
-| **Vendor** | TechNest | `vendor1@demo.test` | TechNest (`verified`) | Product management, sub-order fulfillment (`confirmed` → `packed` → `shipped` → `delivered`) |
-| **Vendor** | Desi Threads | `vendor2@demo.test` | Desi Threads (`verified`) | Fashion & artisan catalog, sub-order order lifecycle |
-| **Vendor** | Sunil Kumar | `vendor3@demo.test` | Green Basket (`pending`) | Onboarding KYC submitted, products forced to `draft` until verified |
-| **Customer** | Aarav Sharma | `customer1@demo.test` | Consumer | Product search, multi-vendor cart, idempotent demo checkout, order tracking |
-| **Customer** | Priya Patel | `customer2@demo.test` | Consumer | Secondary customer account |
-| **Customer** | Rohan Verma | `customer3@demo.test` | Consumer | Tertiary customer account |
-
----
-
-## 6. Automated Test Suite (T1 – T18)
-
-The project includes an end-to-end integration test suite verifying all 18 core requirements defined in Part 7 of the specification:
+## 4. Run everything in containers
 
 ```bash
-# Run the automated test suite
-npm test
+cp .env.example .env     # set JWT_SECRET, INTERNAL_API_KEY, RABBITMQ_PASSWORD
+docker compose up -d --build
+# http://localhost  (nginx: SPA + /api)     http://localhost:15672  (RabbitMQ UI)
 ```
 
-### Test Results Summary:
-- **T1**: Register with `role: admin` is rejected (400 `CANNOT_REGISTER_AS_ADMIN`) ✅
-- **T2**: Login with wrong password returns 401 (`INVALID_CREDENTIALS`) ✅
-- **T3**: Customer calling `PATCH /api/admin/vendors/:id/verify` is blocked (403 `FORBIDDEN`) ✅
-- **T4**: Pending vendor creating product with `status: active` is blocked (403 `VENDOR_NOT_VERIFIED`) ✅
-- **T5**: Admin verifies vendor, vendor publishes product → product appears in public catalogue ✅
-- **T6**: Vendor B editing Vendor A's product is blocked (403 `FORBIDDEN`) ✅
-- **T7**: `POST /api/orders` without `Idempotency-Key` returns 400 (`IDEMPOTENCY_KEY_REQUIRED`) ✅
-- **T8**: Replayed `Idempotency-Key` returns identical order with `Idempotent-Replay: true` without double stock decrement ✅
-- **T9**: Order qty > stock returns 409 (`INSUFFICIENT_STOCK`) with stock unchanged ✅
-- **T10**: Client sending fake price is ignored; total computed securely from DB paise price ✅
-- **T11**: Multi-vendor cart splits order into distinct sub-orders with independent subtotals ✅
-- **T12**: Vendor A updating Vendor B's sub-order is blocked (403 `FORBIDDEN`) ✅
-- **T13**: Invalid status jump (`pending` → `delivered`) returns 409 (`INVALID_STATUS_TRANSITION`) ✅
-- **T14**: Cancelling a sub-order triggers compensating release of stock back to catalogue ✅
-- **T15**: Admin composite dashboard metrics match direct database counts across all 4 microservices ✅
-- **T16**: Seed script executed multiple times produces zero duplicate records ✅
-- **T17**: KYC document endpoint requested without authentication returns 401/403 ✅
-- **T18**: Frontend TypeScript production build (`npm run build -w frontend`) compiles cleanly with 0 errors ✅
+Mongo runs as a single-node replica set (transactions), each service has its own env file in `deploy/env/` and its own
+database, and everything has healthchecks. TLS, CI/CD and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
----
+**Outage demo** ("kill a service, lose no orders"):
 
-## 7. Architecture Capabilities & Roadmap
+```bash
+node scripts/outage-demo.mjs payments-service            # local processes
+node scripts/outage-demo.mjs payments-service --docker   # compose containers
+```
 
-### Core Implemented Capabilities:
-- Monorepo with isolated microservice directories, schemas, and databases.
-- Gateway reverse proxy with JWT verification, role authorization, and header propagation.
-- Vendor onboarding flow with multipart KYC upload to private storage (`./private_uploads`).
-- Catalogue service with atomic stock reservation/compensating rollback and category aggregation.
-- Idempotent order checkout with vendor sub-order splitting and state machine transitions.
-- Composite gateway dashboard endpoints (`/api/dashboard/admin`, `/vendor`, `/customer`).
-- 14 responsive frontend pages with Tailwind CSS, Redux Toolkit, and RTK Query.
-- Deterministic idempotent seed script and automated Vitest test suite.
+## 5. Tests
 
-### Extended Enterprise Roadmap:
-- Live payment processor webhooks (Stripe / Razorpay) — currently using `DemoPaymentProvider` with integer paise.
-- Automated banking settlement and payout transfers.
-- Distributed message broker (RabbitMQ / Redis Streams / Kafka) — currently using internal HTTP with `eventBus` interface.
-- Transactional outbox table with polling worker.
-- Kubernetes deployment manifests and TLS ingress controller.
+```bash
+npm test                    # unit + e2e + saga (needs the stack running, see above)
+npm run test:unit           # settlement maths only, no services needed
+```
+
+| Suite | Count | Covers |
+|---|---|---|
+| `services/payments-service/tests/money.test.js` | 12 | commission rounding, refund reversal, payout and adjustment maths, conservation |
+| `tests/e2e.test.js` (T1–T18) | 18 | RBAC, vendor gating, idempotent checkout, stock, price tampering, sub-orders, state machine, dashboard, seed, KYC privacy, frontend build |
+| `tests/saga.test.js` (S1–S14) | 14 | async saga, declined card, stock-race compensating refund, event replay, cancellations, payouts + idempotency, adjustments after refunds, returns & disputes, failed transfer compensation, commission rules, suspension, reconciliation |
+
+Results are recorded in [docs/STATUS.md](docs/STATUS.md).
+
+## 6. Key engineering decisions
+
+* **Money = integer paise** everywhere; commission rounded half-up and snapshotted per sale.
+* **Idempotency** at four layers: checkout key, payment per order, refund per business key, payout run key + atomic ledger claim.
+* **Transactional outbox + inbox**: no event lost on crash/broker outage, none applied twice.
+* **No shared database**: services talk via events and internal HTTP (`x-internal-key`, blocked at the gateway).
+* **Honest limits**: the Stripe adapter is implemented but unverified against a live account (sandbox provider is the default);
+  Kubernetes, OpenTelemetry, GraphQL federation, contract and k6 load tests (the docx stretch goals) are not built.

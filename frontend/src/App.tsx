@@ -20,6 +20,10 @@ import { VendorOrdersPage } from './pages/vendor/VendorOrdersPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminVendorsPage } from './pages/admin/AdminVendorsPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
+import { VendorEarningsPage } from './pages/vendor/VendorEarningsPage';
+import { VendorReturnsPage } from './pages/vendor/VendorReturnsPage';
+import { AdminPayoutsPage } from './pages/admin/AdminPayoutsPage';
+import { AdminDisputesPage } from './pages/admin/AdminDisputesPage';
 
 export function App() {
   return (
@@ -89,6 +93,23 @@ export function App() {
               }
             />
 
+            <Route
+              path="/vendor/earnings"
+              element={
+                <RoleRoute allowedRoles={['vendor']}>
+                  <VendorEarningsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/vendor/returns"
+              element={
+                <RoleRoute allowedRoles={['vendor']}>
+                  <VendorReturnsPage />
+                </RoleRoute>
+              }
+            />
+
             {/* Admin Routes */}
             <Route
               path="/admin/dashboard"
@@ -111,6 +132,23 @@ export function App() {
               element={
                 <RoleRoute allowedRoles={['admin']}>
                   <AdminOrdersPage />
+                </RoleRoute>
+              }
+            />
+
+            <Route
+              path="/admin/payouts"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminPayoutsPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/admin/disputes"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminDisputesPage />
                 </RoleRoute>
               }
             />

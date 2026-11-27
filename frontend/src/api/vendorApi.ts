@@ -17,9 +17,11 @@ export interface Vendor {
   description: string;
   contactEmail: string;
   contactPhone: string;
-  status: 'pending' | 'verified' | 'rejected';
+  status: 'pending' | 'verified' | 'rejected' | 'suspended';
   rejectionReason?: string;
+  suspensionReason?: string | null;
   commissionPct?: number;
+  payoutAccountId?: string | null;
   kycDocs?: KycDoc[];
   verifiedAt?: string;
   createdAt: string;

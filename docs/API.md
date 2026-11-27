@@ -274,6 +274,8 @@ All responses adhere to standard envelopes:
 ## 4. Order Service (`/api/orders` & `/api/vendors/me/orders`)
 
 ### 4.1 Idempotent Checkout (Create Order)
+> **Asynchronous since Phase 2.** The response is `201` with `status: "pending_payment"`; payment, stock reservation and confirmation follow as events (see section 8).
+
 - **Method / Path**: `POST /api/orders`
 - **Access**: Customer (`Bearer JWT`)
 - **Required Header**: `Idempotency-Key: <UUID>`
@@ -435,3 +437,81 @@ Internal endpoints are blocked at the Gateway and can only be invoked by interna
 - `GET /internal/vendors/by-user/:userId`: Resolves vendor profile and verification state by Auth User ID.
 - `POST /internal/vendors/:id/status-changed`: Pushes vendor verification state updates to Catalogue Service for product visibility synchronisation.
 - `GET /internal/stats`: Returns domain collection metrics used by Gateway for dashboard composition.
+
+---
+
+## 7. Payments, Escrow & Payouts (`/api/payments`, `/api/payouts`, `/api/vendors/me/*`, `/api/admin/*`)
+
+All money is integer paise. Financial endpoints that move money require `Idempotency-Key`.
+
+| Method & Path | Role | Notes |
+|---|---|---|
+| `GET /api/payments/order/:orderId` | customer (own) / admin | `{ payment, refunds[] }`; payment `status`: `captured` \| `failed` \| `partially_refunded` \| `refunded` |
+| `POST /api/payouts/run` | admin | **`Idempotency-Key` required** (400 `IDEMPOTENCY_KEY_REQUIRED`). Body `{ until?: ISO date, vendorId? }`. `201` on a new run, `200` + `Idempotent-Replay: true` on replay. Returns `{ payoutsCreated, totalNetPaise, payouts[] }`. Also runs on a schedule (`PAYOUT_CRON`) |
+| `GET /api/payouts` | admin | paginated list, filter `status`, `vendorId` |
+| `GET /api/payouts/:id` | admin / owning vendor | |
+| `GET /api/vendors/me/earnings` | vendor | held in escrow, available, paid out, commission, refunds, open adjustments, `recentPayouts` |
+| `GET /api/vendors/me/payouts` | vendor | own payout history |
+| `PATCH /api/vendors/me` | vendor | `{ payoutAccountId?, description?, contactPhone?, contactEmail? }` |
+| `GET /api/admin/settlements/summary` | admin | captured, refunded, net revenue, platform commission, escrow, releasable, paid out, open debts, per-vendor rows |
+| `GET /api/admin/settlements/ledger` | admin | escrow ledger rows (`held`→`releasable`→`payout_pending`→`paid_out`\|`refunded`) |
+| `GET /api/admin/settlements/reconcile` | admin | `{ balanced, checks[] }` — proves the books balance |
+| `GET /api/admin/analytics?days=30` | admin | daily GMV / commission / refunds series |
+
+Payout row: `{ vendorId, periodStart, periodEnd, grossAmount, commission, refunds, commissionReversed, adjustments, netAmount, status: processing|paid|failed, transferId, entryIds[] }`
+with `netAmount = grossAmount − commission − refunds + commissionReversed − adjustments`.
+
+## 8. Order lifecycle changes (`/api/orders`)
+
+`POST /api/orders` (see 4.1) now returns **immediately** with `status: "pending_payment"`. The order then moves, driven by
+events: `pending_payment → processing (paid) → confirmed (stock reserved)`, or `payment_failed`, or `cancelled` (stock lost,
+auto-refunded). Poll `GET /api/orders/:id` (the UI polls every 4 s). Extra body field: `paymentMethod` (`"demo_card"` default,
+`"demo_fail"` simulates a declined card on the sandbox provider). Order fields added: `status`, `paymentStatus`
+(`pending|paid|failed|partially_refunded|refunded`), `paymentId`, `refundedAmount`, `refunds[]`, `failureReason`.
+
+| Method & Path | Role | Notes |
+|---|---|---|
+| `PATCH /api/orders/:id/status` | vendor | body `{ subOrderId, status, trackingNumber?, carrier? }`; only on `confirmed` orders (else 409 `ORDER_NOT_CONFIRMED`); `cancelled` ⇒ stock released + refund; `delivered` ⇒ escrow clock starts |
+| `POST /api/orders/:id/sub-orders/:subOrderId/cancel` | customer | only while `pending`/`confirmed`; refunds automatically |
+
+## 9. Returns, Refunds & Disputes
+
+| Method & Path | Role | Notes |
+|---|---|---|
+| `POST /api/returns` | customer | `{ orderId, subOrderId, reason, items:[{productId, qty}] }`. Delivered items only, within `RETURN_WINDOW_DAYS`, quantity ≤ purchased minus already returned (409 `RETURN_QTY_EXCEEDED`, `RETURN_WINDOW_CLOSED`, `RETURN_NOT_ALLOWED`). Refund amount is computed server-side |
+| `GET /api/returns/mine` | customer | |
+| `POST /api/returns/:id/dispute` | customer | `{ reason }`, only from `rejected` |
+| `GET /api/vendors/me/returns` | vendor | |
+| `PATCH /api/vendors/me/returns/:id` | vendor | `{ decision: "approve"\|"reject", note? }`. Approve ⇒ automatic refund |
+| `GET /api/admin/disputes` | admin | open disputes |
+| `PATCH /api/admin/disputes/:id` | admin | `{ decision: "refund"\|"reject", note?, amount? }` |
+
+Return states: `requested → approved → refunded`, `requested → rejected → disputed → resolved_refund → refunded | resolved_rejected`.
+A refund after the vendor was already paid becomes an *adjustment* deducted from their next payout.
+
+## 10. Admin console additions
+
+| Method & Path | Notes |
+|---|---|
+| `PATCH /api/admin/vendors/:id/commission` | `{ commissionPct: 0–50 }`; applies to **new** orders only |
+| `PATCH /api/admin/vendors/:id/suspend` | `{ reason }`; hides the catalogue, holds payouts. Vendor `status`: `pending \| verified \| rejected \| suspended` |
+| `PATCH /api/admin/vendors/:id/reinstate` | lifts a suspension |
+| `GET /health/all` (gateway) | per-service health incl. broker connection |
+
+## 11. Notifications (`/api/notifications`)
+
+| Method & Path | Notes |
+|---|---|
+| `GET /api/notifications?limit=20` | `{ items[], unread }`; admins also receive role-broadcast items (e.g. new disputes) |
+| `PATCH /api/notifications/:id/read` | |
+| `POST /api/notifications/read-all` | |
+
+Created from events; e-mail via SendGrid when `SENDGRID_API_KEY` is set, otherwise logged (`emailStatus: logged`).
+
+## 12. Events (RabbitMQ, exchange `marketplace.events`, topic)
+
+Envelope: `{ id, type, occurredAt, correlationId, producer, dedupeKey, payload }`. See `docs/ARCHITECTURE.md` §3.1 for the
+catalogue of events, producers and consumers. Dead-lettered messages land in `<queue>.dlq`.
+
+Additional internal endpoints (header `x-internal-key`): `POST /internal/stock/check` (catalogue, non-reserving),
+`GET /internal/users/:id` (auth), `GET /internal/stats`, `GET /internal/vendor-earnings/:vendorId`, `GET /internal/outbox-stats` (payments).

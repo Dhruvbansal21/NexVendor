@@ -1,82 +1,107 @@
-# Project Status & Verification Audit
+# Project Status & Verification Report
 
-**Project**: Project 18 — Multi-Vendor Marketplace  
-**Milestone**: BEE-II Mid-Evaluation Milestone (~50% Target)  
-**Date of Audit**: October 26, 2026  
-**Audit Result**: **100% Pass Rate on Target Tests (18/18 Passed)**
+**Project 18 — Multi-Vendor Marketplace with Vendor Payouts & Microservices**
+**Scope:** full project (BEE-II milestone + split payments, escrow, payouts, returns/disputes, broker, outbox, containers, CI/CD)
+**Last updated:** 27 Nov 2026
 
----
-
-## 1. Test Verification Matrix (Part 7 Spec Requirements)
-
-All tests were executed against live running services on `127.0.0.1` and validated programmatically via Vitest (`tests/e2e.test.js`).
-
-| Test # | Requirement | Expected Result | Actual Result | Status |
-|---|---|---|---|:---:|
-| **T1** | Register with `role: admin` | Rejected with 400/403 (`CANNOT_REGISTER_AS_ADMIN`) | Returns 400 Bad Request with code `CANNOT_REGISTER_AS_ADMIN` | ✅ Passed |
-| **T2** | Login with wrong password | 401 Unauthorized | Returns 401 Unauthorized with code `INVALID_CREDENTIALS` | ✅ Passed |
-| **T3** | Customer calls `PATCH /api/admin/vendors/:id/verify` | 403 Forbidden | Returns 403 Forbidden (Blocked at Gateway role check) | ✅ Passed |
-| **T4** | Pending vendor creates product with `status: active` | 403 Forbidden (`VENDOR_NOT_VERIFIED`) | Returns 403 Forbidden with code `VENDOR_NOT_VERIFIED` | ✅ Passed |
-| **T5** | Admin verifies vendor, vendor publishes product | Product appears in public catalogue | Admin approves; vendor publishes active product; appears in `GET /api/products` | ✅ Passed |
-| **T6** | Vendor B edits Vendor A's product | 403 Forbidden | Returns 403 Forbidden with error `Cannot modify products owned by another vendor` | ✅ Passed |
-| **T7** | `POST /api/orders` without `Idempotency-Key` header | 400 Bad Request (`IDEMPOTENCY_KEY_REQUIRED`) | Returns 400 Bad Request with code `IDEMPOTENCY_KEY_REQUIRED` | ✅ Passed |
-| **T8** | Same `Idempotency-Key` sent twice | One order in DB, same response body, stock decremented once | Replay returns 200/201 with header `Idempotent-Replay: true`; stock decremented exactly once | ✅ Passed |
-| **T9** | Order qty > stock | 409 Conflict (`INSUFFICIENT_STOCK`), stock unchanged | Returns 409 Conflict with code `STOCK_UNAVAILABLE`; stock remains intact in DB | ✅ Passed |
-| **T10** | Client sends fake price | Client price ignored; total computed from DB price | Server ignores client price; calculates total purely from DB paise price | ✅ Passed |
-| **T11** | Cart with 2 vendors | Order has 2 sub-orders with correct independent subtotals | Order splits into 2 sub-orders with correct vendor IDs and accurate subtotals | ✅ Passed |
-| **T12** | Vendor A updates Vendor B's sub-order | 403 Forbidden | Returns 403 Forbidden with message `Cannot update sub-orders belonging to another vendor` | ✅ Passed |
-| **T13** | Invalid status jump (`pending` → `delivered`) | 409 Conflict (`INVALID_STATUS_TRANSITION`) | Returns 409 Conflict with allowed transition list | ✅ Passed |
-| **T14** | Cancel sub-order | Reserved stock is released back to catalogue | Sub-order transitions to `cancelled`; product stock atomically increments back (+2) | ✅ Passed |
-| **T15** | Admin dashboard counts | Counts equal direct MongoDB database collection counts | Dashboard `summary` (`totalUsers`, `totalVendors`, `totalProducts`, `totalOrders`) matches direct DB counts | ✅ Passed |
-| **T16** | Seed run twice consecutively | Zero duplicate records | Two consecutive runs of `scripts/seed.js` produce 0 duplicates across all collections | ✅ Passed |
-| **T17** | KYC document URL requested without authentication | 401 Unauthorized or 403 Forbidden | Unauthenticated `GET /api/vendors/:id/kyc` returns 401 Unauthorized | ✅ Passed |
-| **T18** | Frontend production build | Passes with zero TypeScript or Vite errors | `npm run build -w frontend` compiles clean production bundle with 0 errors | ✅ Passed |
+This file records what was actually executed and what was not. Nothing below is claimed without a run.
 
 ---
 
-## 2. Milestone Progress Breakdown (Part 12)
+## 1. Test evidence
 
-| Component / Subsystem | Target (BEE-II ~50%) | Current Status | Notes |
-|---|:---:|:---:|---|
-| **Architecture & Monorepo** | 100% | 100% | 5 services + frontend + shared library, isolated databases |
-| **Authentication & RBAC** | 100% | 100% | JWT verification, password hashing, admin self-registration block |
-| **Vendor Onboarding & KYC** | 100% | 100% | Private document upload, admin verify/reject, catalogue status sync |
-| **Product Catalogue & Search** | 100% | 100% | Category aggregation, search, vendor ownership checks |
-| **Stock Reservation & Sagas** | 100% | 100% | Atomic conditional reserve (`$inc: -qty`), compensating release |
-| **Orders & Sub-Order Splitting** | 100% | 100% | Multi-vendor cart grouping, integer paise, state transitions |
-| **Idempotent Checkout** | 100% | 100% | Compound unique index `{ customerId: 1, idempotencyKey: 1 }` |
-| **Gateway & Rate Limiting** | 100% | 100% | Reverse proxy, rate limiter, header injection, correlation ID |
-| **Dashboard Composition** | 100% | 100% | Cross-service stats composition for admin, vendor, customer |
-| **Frontend Foundation & Pages** | 100% | 100% | 14 responsive pages, Redux Toolkit, RTK Query, Toast notifications |
-| **Browser Flow Verifications** | 100% | 100% | Verified live in browser: Customer checkout, Admin verify, Vendor portal |
-| **Automated Test Suite** | 100% | 100% | 18/18 Vitest tests passing |
-| **Real Payment Gateways (Stripe)** | Phase 2 | 0% | Deferred to Phase 2 (Currently using `DemoPaymentProvider`) |
-| **Message Broker (RabbitMQ/Kafka)** | Phase 2 | 0% | Deferred to Phase 2 (Currently using internal HTTP + EventBus abstraction) |
-| **Transactional Outbox Table** | Phase 2 | 0% | Deferred to Phase 2 |
-| **Overall Project Completion** | **50%** | **50%** | **Complete Mid-Evaluation Milestone achieved** |
+Environment: gateway + 6 services running as local Node processes, **RabbitMQ 3.13 in Docker**, **MongoDB Atlas** (replica set,
+so real multi-document transactions were exercised).
+
+### 1.1 Settlement unit tests — `services/payments-service/tests/money.test.js`
+**12 / 12 passed.** Commission rounding (half-up, basis points), refund commission reversal with no rounding drift, vendor net,
+payout maths, FIFO adjustment recovery, debt larger than payout (net never negative), and a conservation identity.
+
+### 1.2 Saga end-to-end — `tests/saga.test.js` (live stack)
+**14 / 14 passed** (one full run, plus earlier groupwise runs while fixing a bug, see §3).
+
+| # | Verifies | Result |
+|---|---|:---:|
+| S1 | Async happy path: `201 pending_payment` → confirmed; stock reserved only **after** payment; escrow ledger with 10% commission; customer notification | ✅ |
+| S2 | Declined card → `payment_failed`, stock untouched, nothing shown to the vendor | ✅ |
+| S3 | **Stock race**: two buyers, one unit → exactly one confirmed, loser auto-**refunded**, stock 0 | ✅ |
+| S4 | **Replay safety**: `order.created` + `payment.succeeded` re-published 6× with new ids, plus same-id ×3 → stock, ledger, payment unchanged | ✅ |
+| S5 | Vendor cancel and customer cancel release stock + refund; double cancel → 409 and no double credit | ✅ |
+| S6 | Payout needs `Idempotency-Key`; commission correct; replay returns stored run; re-run with new key pays nothing twice | ✅ |
+| S7 | Refund **after** payout → adjustment debt, recovered from the next payout (exact arithmetic asserted) | ✅ |
+| S8 | Return rejected → dispute → admin refunds; quantity/ownership/RBAC guards; double-resolve → 409 | ✅ |
+| S9 | Vendor earnings + payout history visible only to the vendor | ✅ |
+| S10 | Failed transfer is compensated (entries back to releasable) and retried on the next run | ✅ |
+| S11 | Commission change applies to new orders only; history untouched; >50% rejected | ✅ |
+| S12 | Suspended vendor leaves catalogue and cannot be ordered from; reinstated cleanly | ✅ |
+| S13 | **Reconciliation: 5/5 checks pass, books balance** | ✅ |
+| S14 | Dashboards compose payment data; admin receives dispute notification; gateway blocks `/internal/*` | ✅ |
+
+### 1.3 Original milestone suite — `tests/e2e.test.js` (T1–T18)
+* Full run: **16 / 18 passed first time; T15 and T16 failed** because this test file never loaded `.env` (a pre-existing gap since the move to
+  Atlas: it fell back to `127.0.0.1:27017`). Fixed with `tests/setup.js` (vitest `setupFiles`). **T15 and T16 then passed on a
+  targeted re-run.** T18 (frontend build) passed in the full run.
+* T8 and T14 were adapted to the asynchronous checkout (they now wait for confirmation / stock release); the assertions are unchanged.
+* **Not done:** one more clean, uninterrupted `npm test` after the last fix, and a re-run of T18 after the final frontend changes
+  (the frontend was separately verified with `tsc --noEmit` and `vite build`, both clean).
+
+### 1.4 Failure drills (real, not simulated in code)
+| Drill | Result |
+|---|---|
+| `node scripts/outage-demo.mjs payments-service` (process killed) | broker held 3 messages, 0 consumers; 3 orders accepted (201) during the outage; after restart all 3 confirmed, each charged once, stock 10 → 7 ✅ |
+| Stop RabbitMQ, place an order, start RabbitMQ | order accepted with the broker down (outbox), confirmed ~27 s after it returned ✅ |
+| UI check (admin): Run payouts, Reconcile | payout ₹1,199.00 gross, 12.5% commission ₹149.88, net ₹1,049.12; "Books balance" ✅ |
+| UI check (customer) | My Orders shows live status, refunds, returns; browser console clean ✅ |
 
 ---
 
-## 3. Discovered Gotchas & Resolutions
+## 2. What was built (spec coverage)
 
-1. **Windows IPv6 `localhost` Resolution**:
-   - *Issue*: In Windows Node.js, `localhost` resolves to IPv6 `::1`, but Express/MongoDB bind to IPv4 `127.0.0.1`, leading to intermittent `ECONNREFUSED`.
-   - *Resolution*: Hardcoded `127.0.0.1` in all microservice base URLs, MongoDB connection strings, and Gateway proxy targets.
-2. **Gateway Path Stripping in `http-proxy-middleware`**:
-   - *Issue*: Mounting proxies with `router.use('/prefix', proxy)` stripped the mount path before forwarding downstream.
-   - *Resolution*: Attached `pathRewrite: (path, req) => req.originalUrl` to the proxy options, ensuring downstream microservices receive full URI routes.
-3. **Mongoose CastError on Special Path Segments**:
-   - *Issue*: Routes like `/internal/stats` mounted after `/:id` caused Mongoose to treat `"stats"` as an invalid ObjectId.
-   - *Resolution*: Reordered routes to ensure specific literal routes (`/stats`, `/by-user/:userId`) precede parameterized routes (`/:id`).
-4. **Mongoose `toJSON` Transform Property Visibility**:
-   - *Issue*: `toJSON` transform originally deleted `_id` and assigned `id`, causing downstream internal code expecting `_id` to fail.
-   - *Resolution*: Updated transforms to preserve both `id` and `_id` (`ret._id = ret.id; ret.id = ret._id;`).
+| Requirement (docx) | Status |
+|---|---|
+| Service decomposition: auth, catalogue, orders, **payments, notifications** | ✅ 7 services, database per service |
+| Message queue + event-driven design | ✅ RabbitMQ topic exchange, durable queues, retry + DLQ |
+| Split payments, escrow holds, commission, payouts | ✅ ledger per sub-order, hold window, scheduled + on-demand runs |
+| Saga + compensating actions | ✅ refund on stock failure, release+refund on cancel, payout compensation |
+| Idempotency / exactly-once financial effects | ✅ checkout key, payout-run key, business keys, inbox, atomic claims |
+| Transactional outbox (`OutboxEvent`) | ✅ shared package; used by every publishing service |
+| Returns, refunds, disputes, adjustments against future payouts | ✅ |
+| Admin: approvals, commission rules, settlement reports, analytics | ✅ (Recharts chart, reconcile, ledger) |
+| Vendor KYC (private upload), dashboard, earnings, shipping/tracking | ✅ |
+| `POST /api/payouts/run` (Idempotency-Key) | ✅ |
+| Notifications (SendGrid) | ✅ in-app + SendGrid when `SENDGRID_API_KEY` set; otherwise logged |
+| Docker, compose with Mongo + RabbitMQ + Nginx, per-service env files | ✅ written — see §3 for what was run |
+| Nginx rate limit, TLS profile, correlation id | ✅ config written; TLS certificate **not issued** (no public domain) |
+| Centralised logging with correlation id | ✅ pino JSON file + correlation id through HTTP, outbox and broker |
+| CI/CD with rollback tag | ✅ workflow + `deploy.sh`/`rollback.sh` written; **never executed on GitHub** |
+| Kill a service, queue absorbs outage | ✅ demonstrated (§1.4) |
 
----
+## 3. Honest gaps and issues found
 
-## 4. Phase 2 Roadmap
-1. Replace `DemoPaymentProvider` with Stripe Checkout and Razorpay Webhook listeners.
-2. Swap the in-process `eventBus.js` with RabbitMQ or Redis Streams for asynchronous event-driven status propagation.
-3. Introduce Transactional Outbox pattern with MongoDB change streams.
-4. Add automated vendor bank payout processing via RazorpayX.
-5. Containerize all services with Docker Compose production profiles and Kubernetes Helm charts.
+1. **Docker Compose full stack was not run end to end.** The Dockerfiles/compose were written and the images were being built
+   when Docker Desktop's engine became unresponsive (HTTP 500 on its pipe); I did not restart it because it hosts other
+   containers on this machine. Individually verified: RabbitMQ in Docker; everything else ran as Node processes. Run
+   `docker compose up -d --build` and `node scripts/outage-demo.mjs payments-service --docker` to complete this check.
+2. **Stripe adapter is unverified** against a live account (the sandbox `DemoPaymentProvider` is the default and is what the tests use).
+   Razorpay Route is not implemented.
+3. **TLS / Let's Encrypt** configuration exists but no certificate was issued. **CI/CD** workflow has not run on GitHub.
+4. **Stretch goals not built:** Kubernetes, OpenTelemetry/Jaeger, GraphQL federation, contract tests, k6 load tests.
+5. `npm run seed` **resets the payments database** (demo financial data) so reconciliation is deterministic.
+6. Mongo transactions need a replica set (Atlas or the compose single-node replica set); on a standalone `mongod` the code degrades to
+   sequential idempotent writes.
+
+### Bugs found and fixed during verification
+* **Duplicate `mongoose` instance** under `packages/shared/node_modules` (lockfile pinned v9 vs services' v8): the outbox relay's queries
+  buffered for 10 s and failed. Fixed by pinning one version and removing the stale lock entry.
+* **Order status never updated on payment failure / stock failure** (`$set` key overwritten by an object spread). Caught by test S2; fixed
+  with a merged update.
+* **`T15`/`T16` could not reach the database** (no `.env` in the test process) — fixed via `tests/setup.js`.
+
+## 4. How to reproduce
+
+```bash
+docker compose up -d rabbitmq && npm run seed && bash scripts/dev-services.sh start
+npm run test:unit
+npx vitest run                         # e2e + saga + unit (files run serially)
+node scripts/outage-demo.mjs payments-service
+```

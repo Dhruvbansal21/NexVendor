@@ -10,11 +10,13 @@ import {
   Package,
   Store,
   ShieldCheck,
-  ClipboardList
+  ClipboardList,
+  Wallet
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { logout } from '../../store/authSlice';
 import { addToast } from '../../store/toastSlice';
+import { NotificationBell } from './NotificationBell';
 
 export const Navbar: React.FC = () => {
   const navigate = useNavigate();
@@ -78,6 +80,8 @@ export const Navbar: React.FC = () => {
 
           {/* Right Controls */}
           <div className="flex items-center gap-3">
+            {auth.user && <NotificationBell />}
+
             {/* Cart Link */}
             <Link
               to="/cart"
@@ -159,6 +163,14 @@ export const Navbar: React.FC = () => {
                         >
                           <ClipboardList className="w-4 h-4 text-brand-600" />
                           <span>Vendor Orders</span>
+                        </Link>
+                        <Link
+                          to="/vendor/earnings"
+                          onClick={() => setDropdownOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 font-medium"
+                        >
+                          <Wallet className="w-4 h-4 text-brand-600" />
+                          <span>Earnings and Payouts</span>
                         </Link>
                         <Link
                           to="/vendor/onboarding"

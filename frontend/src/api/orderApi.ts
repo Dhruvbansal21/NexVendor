@@ -16,7 +16,12 @@ export interface SubOrder {
   subtotal: number;
   status: 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
   statusHistory: Array<{ status: string; timestamp: string; updatedBy: string }>;
+  trackingNumber?: string | null;
+  carrier?: string | null;
+  deliveredAt?: string | null;
 }
+
+export type OrderStatus = 'pending_payment' | 'processing' | 'confirmed' | 'payment_failed' | 'cancelled';
 
 export interface ShippingAddress {
   fullName: string;
@@ -35,7 +40,11 @@ export interface Order {
   subOrders: SubOrder[];
   totalAmount: number;
   currency: string;
+  status: OrderStatus;
   paymentStatus: string;
+  paymentMethod?: string;
+  refundedAmount?: number;
+  failureReason?: string | null;
   shippingAddress: ShippingAddress;
   createdAt: string;
 }
@@ -48,6 +57,8 @@ export interface VendorSubOrderRecord {
   subtotal: number;
   status: SubOrder['status'];
   statusHistory: SubOrder['statusHistory'];
+  trackingNumber?: string | null;
+  carrier?: string | null;
   shippingAddress: ShippingAddress;
   paymentStatus: string;
   createdAt: string;
@@ -71,7 +82,12 @@ export const orderApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     createOrder: builder.mutation<
       { data: Order },
-      { idempotencyKey: string; items: Array<{ productId: string; qty: number }>; shippingAddress: ShippingAddress }
+      {
+        idempotencyKey: string;
+        items: Array<{ productId: string; qty: number }>;
+        shippingAddress: ShippingAddress;
+        paymentMethod?: string;
+      }
     >({
       query: ({ idempotencyKey, ...body }) => ({
         url: '/orders',
@@ -103,14 +119,21 @@ export const orderApi = baseApi.injectEndpoints({
     }),
     updateSubOrderStatus: builder.mutation<
       { data: Order },
-      { orderId: string; subOrderId: string; status: SubOrder['status'] }
+      { orderId: string; subOrderId: string; status: SubOrder['status']; trackingNumber?: string; carrier?: string }
     >({
-      query: ({ orderId, subOrderId, status }) => ({
+      query: ({ orderId, subOrderId, status, trackingNumber, carrier }) => ({
         url: `/orders/${orderId}/status`,
         method: 'PATCH',
-        body: { subOrderId, status }
+        body: { subOrderId, status, trackingNumber, carrier }
       }),
       invalidatesTags: ['Order', 'VendorOrder', 'Product', 'Dashboard']
+    }),
+    cancelMySubOrder: builder.mutation<{ data: Order }, { orderId: string; subOrderId: string }>({
+      query: ({ orderId, subOrderId }) => ({
+        url: `/orders/${orderId}/sub-orders/${subOrderId}/cancel`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['Order', 'Product', 'Dashboard']
     }),
     getAdminOrders: builder.query<OrdersResponse, { status?: string; page?: number; limit?: number } | void>({
       query: (params) => ({
@@ -128,5 +151,6 @@ export const {
   useGetOrderQuery,
   useGetVendorOrdersQuery,
   useUpdateSubOrderStatusMutation,
+  useCancelMySubOrderMutation,
   useGetAdminOrdersQuery
 } = orderApi;

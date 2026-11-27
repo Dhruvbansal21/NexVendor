@@ -38,6 +38,7 @@ export const CheckoutPage: React.FC = () => {
     phone: '+919876543210'
   });
 
+  const [paymentMethod, setPaymentMethod] = useState<'demo_card' | 'demo_fail'>('demo_card');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [conflictDetails, setConflictDetails] = useState<any[]>([]);
 
@@ -72,7 +73,8 @@ export const CheckoutPage: React.FC = () => {
           productId: item.productId,
           qty: item.qty
         })),
-        shippingAddress
+        shippingAddress,
+        paymentMethod
       };
 
       const res = await createOrder(payload).unwrap();
@@ -80,7 +82,7 @@ export const CheckoutPage: React.FC = () => {
       dispatch(
         addToast({
           type: 'success',
-          message: `Order #${res.data.id.slice(-6).toUpperCase()} placed successfully!`
+          message: `Order #${res.data.id.slice(-6).toUpperCase()} placed. Processing payment…`
         })
       );
 
@@ -233,21 +235,29 @@ export const CheckoutPage: React.FC = () => {
                 2. Payment
               </h2>
 
-              <div className="p-4 rounded-2xl bg-brand-50/60 border border-brand-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center">
-                    <CreditCard className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-stone-900">Pay on confirmation</h3>
-                    <p className="text-[11px] text-stone-500">Settled instantly, with nothing stored on our side</p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-full">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Ready</span>
-                </span>
-              </div>
+              <fieldset className="space-y-3">
+                <legend className="sr-only">Payment method</legend>
+                {[
+                  { id: 'demo_card' as const, title: 'Card (sandbox)', note: 'Captured by the payments service and held in escrow until delivery' },
+                  { id: 'demo_fail' as const, title: 'Declined card (demo)', note: 'Simulates a failed payment to show the order saga ending safely' }
+                ].map((m) => (
+                  <label
+                    key={m.id}
+                    className={`flex items-center gap-3 p-4 rounded-2xl border cursor-pointer transition ${
+                      paymentMethod === m.id ? 'bg-brand-50/60 border-brand-300' : 'bg-white border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    <input type="radio" name="paymentMethod" checked={paymentMethod === m.id} onChange={() => setPaymentMethod(m.id)} />
+                    <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-stone-900">{m.title}</h3>
+                      <p className="text-[11px] text-stone-500">{m.note}</p>
+                    </div>
+                  </label>
+                ))}
+              </fieldset>
             </div>
 
             {/* Submit Button */}

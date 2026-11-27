@@ -6,7 +6,11 @@ import {
   ClipboardList,
   Store,
   ShieldCheck,
-  ShoppingBag
+  ShoppingBag,
+  Wallet,
+  Undo2,
+  Scale,
+  Landmark
 } from 'lucide-react';
 import { useAppSelector } from '../../store';
 
@@ -21,13 +25,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ type }) => {
     { to: '/vendor/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/vendor/products', label: 'Products', icon: <Package className="w-4 h-4" /> },
     { to: '/vendor/orders', label: 'Orders', icon: <ClipboardList className="w-4 h-4" /> },
+    { to: '/vendor/returns', label: 'Returns', icon: <Undo2 className="w-4 h-4" /> },
+    { to: '/vendor/earnings', label: 'Earnings & Payouts', icon: <Wallet className="w-4 h-4" /> },
     { to: '/vendor/onboarding', label: 'Store & KYC', icon: <Store className="w-4 h-4" /> }
   ];
 
   const adminLinks = [
     { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/admin/vendors', label: 'Vendors', icon: <ShieldCheck className="w-4 h-4" /> },
-    { to: '/admin/orders', label: 'Orders', icon: <ClipboardList className="w-4 h-4" /> }
+    { to: '/admin/orders', label: 'Orders', icon: <ClipboardList className="w-4 h-4" /> },
+    { to: '/admin/payouts', label: 'Settlements & Payouts', icon: <Landmark className="w-4 h-4" /> },
+    { to: '/admin/disputes', label: 'Disputes', icon: <Scale className="w-4 h-4" /> }
   ];
 
   const links = type === 'vendor' ? vendorLinks : adminLinks;

@@ -56,3 +56,5 @@ Thumbs.db
 .gemini/
 .agents/
 scratch/
+deploy/.current-tag
+deploy/.previous-tag

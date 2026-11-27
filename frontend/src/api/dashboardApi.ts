@@ -9,7 +9,7 @@ export interface CustomerDashboardData {
 
 export interface VendorDashboardData {
   storeName: string | null;
-  status: 'pending' | 'verified' | 'rejected' | 'not_onboarded';
+  status: 'pending' | 'verified' | 'rejected' | 'suspended' | 'not_onboarded';
   rejectionReason?: string;
   totalProducts: number;
   totalSalesPaise: number;
@@ -58,6 +58,9 @@ export interface AdminDashboardData {
     totalProducts: number;
     totalOrders: number;
     totalRevenuePaise: number;
+    platformCommissionPaise?: number;
+    escrowHeldPaise?: number;
+    paidOutPaise?: number;
   };
 }
 

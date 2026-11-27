@@ -15,6 +15,7 @@ import {
   useRejectVendorMutation,
   Vendor
 } from '../../api/vendorApi';
+import { useSetCommissionMutation, useSuspendVendorMutation, useReinstateVendorMutation } from '../../api/financeApi';
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -33,6 +34,46 @@ export const AdminVendorsPage: React.FC = () => {
     page,
     limit: 10
   });
+
+  const [setCommission] = useSetCommissionMutation();
+  const [suspendVendor] = useSuspendVendorMutation();
+  const [reinstateVendor] = useReinstateVendorMutation();
+
+  const handleCommission = async (v: Vendor) => {
+    const input = window.prompt(`Commission % for "${v.storeName}" (applies to NEW orders only):`, String(v.commissionPct ?? 10));
+    if (input === null) return;
+    const pct = Number(input);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 50) {
+      dispatch(addToast({ type: 'error', message: 'Enter a number between 0 and 50' }));
+      return;
+    }
+    try {
+      await setCommission({ id: v.id, commissionPct: pct }).unwrap();
+      dispatch(addToast({ type: 'success', message: `Commission set to ${pct}%` }));
+    } catch (err: any) {
+      dispatch(addToast({ type: 'error', message: err.data?.error?.message || 'Could not update commission' }));
+    }
+  };
+
+  const handleSuspend = async (v: Vendor) => {
+    const reason = window.prompt(`Why is "${v.storeName}" being suspended?`);
+    if (!reason) return;
+    try {
+      await suspendVendor({ id: v.id, reason }).unwrap();
+      dispatch(addToast({ type: 'warning', message: 'Vendor suspended: catalogue hidden, payouts held.' }));
+    } catch (err: any) {
+      dispatch(addToast({ type: 'error', message: err.data?.error?.message || 'Could not suspend' }));
+    }
+  };
+
+  const handleReinstate = async (v: Vendor) => {
+    try {
+      await reinstateVendor(v.id).unwrap();
+      dispatch(addToast({ type: 'success', message: 'Vendor reinstated' }));
+    } catch (err: any) {
+      dispatch(addToast({ type: 'error', message: err.data?.error?.message || 'Could not reinstate' }));
+    }
+  };
 
   const [verifyVendor, { isLoading: isVerifying }] = useVerifyVendorMutation();
   const [rejectVendor, { isLoading: isRejecting }] = useRejectVendorMutation();
@@ -223,6 +264,21 @@ export const AdminVendorsPage: React.FC = () => {
                       </td>
 
                       <td className="py-3 px-4 text-right space-x-1.5">
+                        {v.status === 'verified' && (
+                          <>
+                            <button onClick={() => handleCommission(v)} className="px-2.5 py-1.5 rounded-lg font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 transition">
+                              Commission {v.commissionPct ?? 10}%
+                            </button>
+                            <button onClick={() => handleSuspend(v)} className="px-2.5 py-1.5 rounded-lg font-bold text-orange-700 bg-orange-50 hover:bg-orange-100 transition">
+                              Suspend
+                            </button>
+                          </>
+                        )}
+                        {v.status === 'suspended' && (
+                          <button onClick={() => handleReinstate(v)} className="px-2.5 py-1.5 rounded-lg font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition">
+                            Reinstate
+                          </button>
+                        )}
                         {v.status === 'pending' && (
                           <>
                             <button

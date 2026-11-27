@@ -34,11 +34,19 @@ export const VendorOrdersPage: React.FC = () => {
   const [updateStatus, { isLoading: isUpdating }] = useUpdateSubOrderStatusMutation();
 
   const handleTransition = async (orderId: string, subOrderId: string, nextStatus: SubOrder['status']) => {
+    let trackingNumber: string | undefined;
+    let carrier: string | undefined;
+    if (nextStatus === 'shipped') {
+      trackingNumber = window.prompt('Tracking number (optional):') || undefined;
+      carrier = trackingNumber ? window.prompt('Carrier (e.g. BlueDart, Delhivery):') || undefined : undefined;
+    }
     try {
       await updateStatus({
         orderId,
         subOrderId,
-        status: nextStatus
+        status: nextStatus,
+        trackingNumber,
+        carrier
       }).unwrap();
       dispatch(
         addToast({
@@ -138,6 +146,13 @@ export const VendorOrdersPage: React.FC = () => {
                     <StatusBadge status={record.status} />
                   </div>
                 </div>
+
+                {record.trackingNumber && (
+                  <p className="pt-3 text-[11px] text-stone-500">
+                    Tracking <strong className="font-mono text-stone-700">{record.trackingNumber}</strong>
+                    {record.carrier ? ` via ${record.carrier}` : ''}
+                  </p>
+                )}
 
                 {/* Items */}
                 <div className="py-4 space-y-2">
