@@ -90,7 +90,7 @@ for (let i = 0; i < 3; i += 1) {
 }
 
 log('3/5  Waiting for the broker to hold the backlog');
-await sleep(6000);
+await sleep(12000); // RabbitMQ management stats refresh every ~5s
 const depth = await queueDepth();
 console.log(`     queue ${queue}: ${depth ? `${depth.ready} ready, ${depth.unacked} unacked, ${depth.consumers} consumer(s)` : '(management API unreachable)'}`);
 const stuck = await Promise.all(orderIds.map(async (id) => (await api(`/api/orders/${id}`, { token: customerToken })).body.data.status));
