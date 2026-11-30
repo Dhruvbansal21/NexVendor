@@ -24,6 +24,7 @@ export function createApp() {
     res.json({
       status: 'OK',
       service: 'gateway',
+      environment: process.env.NODE_ENV || 'development',
       uptime: process.uptime(),
       timestamp: new Date().toISOString()
     });
@@ -50,7 +51,16 @@ export function createApp() {
       })
     );
     const services = Object.fromEntries(entries);
-    res.status(Object.values(services).every((s) => s.status === 'OK') ? 200 : 503).json({ gateway: 'OK', services });
+    const statuses = Object.values(services);
+    const healthyCount = statuses.filter((s) => s.status === 'OK').length;
+    const allHealthy = healthyCount === statuses.length;
+    res.status(allHealthy ? 200 : 503).json({
+      gateway: 'OK',
+      healthyCount,
+      totalCount: statuses.length,
+      checkedAt: new Date().toISOString(),
+      services
+    });
   });
 
   // Mount dashboard composition routes (P6)
