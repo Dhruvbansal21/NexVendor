@@ -7,7 +7,8 @@ import {
   logger,
   AppError,
   emitEvent,
-  runInTransaction
+  runInTransaction,
+  parsePagination
 } from '@marketplace/shared';
 
 const CATALOGUE_URL = () => process.env.CATALOGUE_URL || 'http://127.0.0.1:4003';
@@ -209,12 +210,12 @@ export async function onPaymentRefunded(p) {
 /* ------------------------------------------------------------------------- */
 
 export async function getCustomerOrders(customerId, { page = 1, limit = 10 }) {
-  const skip = (Number(page) - 1) * Number(limit);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 10 });
   const [orders, total] = await Promise.all([
-    Order.find({ customerId }).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Order.find({ customerId }).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
     Order.countDocuments({ customerId })
   ]);
-  return { orders: orders.map((o) => o.toJSON()), page: Number(page), limit: Number(limit), total };
+  return { orders: orders.map((o) => o.toJSON()), page: safePage, limit: safeLimit, total };
 }
 
 export async function getOrderById(orderId, requestingUser) {
@@ -228,16 +229,16 @@ export async function getOrderById(orderId, requestingUser) {
 }
 
 export async function getVendorOrders(userId, { status, page = 1, limit = 10 }, correlationId) {
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 10 });
   const vendor = await getVendorByUserId(userId, correlationId);
-  if (!vendor) return { orders: [], page: Number(page), limit: Number(limit), total: 0 };
+  if (!vendor) return { orders: [], page: safePage, limit: safeLimit, total: 0 };
 
   // Vendors only ever see PAID, stock-reserved orders.
   const query = { 'subOrders.vendorId': vendor.id, status: 'confirmed' };
   if (status) query['subOrders.status'] = status;
 
-  const skip = (Number(page) - 1) * Number(limit);
   const [orders, total] = await Promise.all([
-    Order.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Order.find(query).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
     Order.countDocuments(query)
   ]);
 
@@ -262,7 +263,7 @@ export async function getVendorOrders(userId, { status, page = 1, limit = 10 }, 
       }
     }
   }
-  return { orders: vendorSubOrders, page: Number(page), limit: Number(limit), total };
+  return { orders: vendorSubOrders, page: safePage, limit: safeLimit, total };
 }
 
 /**
@@ -369,12 +370,12 @@ export async function getAdminOrders({ status, page = 1, limit = 10 }) {
   const query = {};
   if (status) query['subOrders.status'] = status;
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 10 });
   const [orders, total] = await Promise.all([
-    Order.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Order.find(query).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
     Order.countDocuments(query)
   ]);
-  return { orders: orders.map((o) => o.toJSON()), page: Number(page), limit: Number(limit), total };
+  return { orders: orders.map((o) => o.toJSON()), page: safePage, limit: safeLimit, total };
 }
 
 export async function getStats() {
