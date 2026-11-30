@@ -1,7 +1,19 @@
 import { Product } from '../models/Product.js';
-import { notFound, forbidden, conflict, badRequest, internalRequest, logger } from '@marketplace/shared';
+import { notFound, forbidden, conflict, badRequest, internalRequest, logger, parsePagination } from '@marketplace/shared';
 
 const VENDOR_URL = process.env.VENDOR_URL || 'http://127.0.0.1:4002';
+
+/**
+ * Escapes regex metacharacters in user search input so queries like "c++" or "(sale)"
+ * match literally instead of throwing a RegExp SyntaxError.
+ */
+export function buildSearchRegex(search) {
+  if (!search || typeof search !== 'string') return null;
+  const trimmed = search.trim();
+  if (!trimmed) return null;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(escaped, 'i');
+}
 
 async function getVendorByUserId(userId, correlationId) {
   try {
@@ -38,8 +50,8 @@ export async function getPublicProducts({
     query.vendorId = vendorId;
   }
 
-  if (search && search.trim() !== '') {
-    const regex = new RegExp(search.trim(), 'i');
+  const regex = buildSearchRegex(search);
+  if (regex) {
     query.$or = [{ title: regex }, { description: regex }];
   }
 
@@ -49,16 +61,16 @@ export async function getPublicProducts({
   else if (sort === 'title') sortOption.title = 1;
   else sortOption.createdAt = -1;
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 12 });
   const [products, total] = await Promise.all([
-    Product.find(query).sort(sortOption).skip(skip).limit(Number(limit)),
+    Product.find(query).sort(sortOption).skip(skip).limit(safeLimit),
     Product.countDocuments(query)
   ]);
 
   return {
     products: products.map(p => p.toJSON()),
-    page: Number(page),
-    limit: Number(limit),
+    page: safePage,
+    limit: safeLimit,
     total
   };
 }
@@ -116,11 +128,12 @@ export async function getCategories() {
 
 export async function getVendorProducts(userId, { search, status, page = 1, limit = 12 }, correlationId) {
   const vendor = await getVendorByUserId(userId, correlationId);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 12 });
   if (!vendor) {
     return {
       products: [],
-      page: Number(page),
-      limit: Number(limit),
+      page: safePage,
+      limit: safeLimit,
       total: 0
     };
   }
@@ -129,21 +142,20 @@ export async function getVendorProducts(userId, { search, status, page = 1, limi
   if (status) {
     query.status = status;
   }
-  if (search && search.trim() !== '') {
-    const regex = new RegExp(search.trim(), 'i');
+  const regex = buildSearchRegex(search);
+  if (regex) {
     query.$or = [{ title: regex }, { description: regex }];
   }
 
-  const skip = (Number(page) - 1) * Number(limit);
   const [products, total] = await Promise.all([
-    Product.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Product.find(query).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
     Product.countDocuments(query)
   ]);
 
   return {
     products: products.map(p => p.toJSON()),
-    page: Number(page),
-    limit: Number(limit),
+    page: safePage,
+    limit: safeLimit,
     total
   };
 }

@@ -8,22 +8,33 @@ import { conflict, emitEvent, runInTransaction, logger } from '@marketplace/shar
  * race-safe reservation happens later, after payment, in reserveForOrder().
  */
 export async function checkStock(items) {
-  const lines = [];
+  // Aggregate requested quantities per product so duplicate cart lines cannot bypass stock checks.
+  const requiredByProduct = new Map();
   for (const item of items) {
+    requiredByProduct.set(item.productId, (requiredByProduct.get(item.productId) || 0) + item.qty);
+  }
+
+  const productsById = new Map();
+  for (const [productId, totalQty] of requiredByProduct) {
     const p = await Product.findOne({
-      _id: item.productId,
+      _id: productId,
       status: 'active',
       vendorStatus: 'verified',
-      stock: { $gte: item.qty }
+      stock: { $gte: totalQty }
     });
     if (!p) {
       throw conflict(
-        `Insufficient stock or product inactive for productId: ${item.productId}`,
+        `Insufficient stock or product inactive for productId: ${productId}`,
         'STOCK_UNAVAILABLE',
-        [{ productId: item.productId, requestedQty: item.qty }]
+        [{ productId, requestedQty: totalQty }]
       );
     }
-    lines.push({
+    productsById.set(productId, p);
+  }
+
+  return items.map((item) => {
+    const p = productsById.get(item.productId);
+    return {
       productId: p._id.toString(),
       title: p.title,
       unitPrice: p.price,
@@ -31,9 +42,8 @@ export async function checkStock(items) {
       storeName: p.storeName,
       qty: item.qty,
       lineTotal: p.price * item.qty
-    });
-  }
-  return lines;
+    };
+  });
 }
 
 class StockShortage extends Error {

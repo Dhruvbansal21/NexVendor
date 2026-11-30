@@ -9,6 +9,6 @@ export default defineConfig({
     setupFiles: ['./tests/setup.js'],
     // e2e suites share one live stack + one database and call `seed`; they must not overlap.
     fileParallelism: false,
-    include: ['tests/**/*.test.js', 'services/*/tests/**/*.test.js']
+    include: ['tests/**/*.test.js', 'services/*/tests/**/*.test.js', 'packages/*/tests/**/*.test.js']
   }
 });

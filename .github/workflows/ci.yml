@@ -20,8 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - name: Settlement maths unit tests
-        run: npx vitest run services/payments-service/tests
+      - name: Service & shared unit tests
+        run: npm run test:unit
       - name: Frontend type-check + production build
         run: npm run build -w frontend
 

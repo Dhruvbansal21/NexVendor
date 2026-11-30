@@ -14,7 +14,7 @@
     "seed": "node scripts/seed.js",
     "test": "vitest run",
     "infra": "docker compose up -d rabbitmq",
-    "test:unit": "vitest run services/payments-service/tests",
+    "test:unit": "vitest run packages/ services/",
     "test:e2e": "vitest run tests/e2e.test.js tests/saga.test.js"
   },
   "devDependencies": {

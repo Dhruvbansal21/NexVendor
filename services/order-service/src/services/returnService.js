@@ -43,17 +43,25 @@ export async function createReturn(customerId, { orderId, subOrderId, reason, it
   const alreadyReturned = new Map();
   for (const r of prior) for (const i of r.items) alreadyReturned.set(String(i.productId), (alreadyReturned.get(String(i.productId)) || 0) + i.qty);
 
+  // Aggregate requested quantities per product so duplicate lines cannot bypass available-qty checks.
+  const requestedByProduct = new Map();
+  for (const want of items) {
+    requestedByProduct.set(want.productId, (requestedByProduct.get(want.productId) || 0) + want.qty);
+  }
+
   const lines = [];
   let amount = 0;
-  for (const want of items) {
-    const item = sub.items.find((i) => i.productId.toString() === want.productId);
-    if (!item) throw conflict(`Product ${want.productId} is not part of this sub-order`, 'RETURN_ITEM_INVALID');
-    const available = item.qty - (alreadyReturned.get(want.productId) || 0);
-    if (want.qty > available) {
+  for (const [productId, qty] of requestedByProduct) {
+    const matchingItems = sub.items.filter((i) => i.productId.toString() === productId);
+    if (matchingItems.length === 0) throw conflict(`Product ${productId} is not part of this sub-order`, 'RETURN_ITEM_INVALID');
+    const item = matchingItems[0];
+    const purchasedQty = matchingItems.reduce((sum, i) => sum + i.qty, 0);
+    const available = purchasedQty - (alreadyReturned.get(productId) || 0);
+    if (qty > available) {
       throw conflict(`Only ${available} unit(s) of "${item.title}" can still be returned`, 'RETURN_QTY_EXCEEDED');
     }
-    lines.push({ productId: item.productId, title: item.title, unitPrice: item.unitPrice, qty: want.qty });
-    amount += item.unitPrice * want.qty;
+    lines.push({ productId: item.productId, title: item.title, unitPrice: item.unitPrice, qty });
+    amount += item.unitPrice * qty;
   }
 
   const created = await runInTransaction(async (session) => {
