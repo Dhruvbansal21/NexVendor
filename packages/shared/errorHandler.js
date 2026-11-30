@@ -25,6 +25,11 @@ export function errorHandler(err, req, res, next) {
     code = 'VALIDATION_ERROR';
     message = err.message;
     details = Object.values(err.errors || {}).map(e => ({ path: e.path, message: e.message }));
+  } else if (err.name === 'CastError') {
+    statusCode = 400;
+    code = 'INVALID_ID';
+    message = `Invalid ${err.path || 'identifier'} format`;
+    details = err.path ? [{ path: err.path, value: err.value }] : [];
   } else if (err.code === 11000) {
     // Mongo duplicate key error
     statusCode = 409;
