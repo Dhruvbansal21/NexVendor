@@ -25,6 +25,11 @@ describe('commissionFor', () => {
     expect(() => commissionFor(10.5, 10)).toThrow(TypeError);
     expect(() => commissionFor(-1, 10)).toThrow(TypeError);
   });
+  test('rejects invalid commission percentages', () => {
+    expect(() => commissionFor(1000, -1)).toThrow(RangeError);
+    expect(() => commissionFor(1000, 101)).toThrow(RangeError);
+    expect(() => commissionFor(1000, Number.NaN)).toThrow(RangeError);
+  });
 });
 
 describe('commissionReversal', () => {
