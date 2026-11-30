@@ -2,9 +2,17 @@ import { z } from 'zod';
 import { badRequest } from '@marketplace/shared';
 
 export const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  name: z.string()
+    .min(2, 'Name must be at least 2 characters')
+    .max(100, 'Name must not exceed 100 characters')
+    .trim(),
+  email: z.string()
+    .email('Invalid email address')
+    .max(255, 'Email must not exceed 255 characters')
+    .transform(val => val.toLowerCase().trim()),
+  password: z.string()
+    .min(6, 'Password must be at least 6 characters')
+    .max(128, 'Password must not exceed 128 characters'),
   role: z.enum(['customer', 'vendor'], {
     errorMap: () => ({ message: 'Role must be customer or vendor only. Admin cannot self-register.' })
   })
