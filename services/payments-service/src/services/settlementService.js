@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { parsePagination } from '@marketplace/shared';
 import { Payment } from '../models/Payment.js';
 import { LedgerEntry, Adjustment } from '../models/Ledger.js';
 import { Refund } from '../models/Refund.js';
@@ -199,10 +200,10 @@ export async function listLedger({ vendorId, status, page = 1, limit = 25 }) {
   const q = {};
   if (vendorId) q.vendorId = vendorId;
   if (status) q.status = status;
-  const skip = (Number(page) - 1) * Number(limit);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 25 });
   const [rows, total] = await Promise.all([
-    LedgerEntry.find(q).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    LedgerEntry.find(q).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
     LedgerEntry.countDocuments(q)
   ]);
-  return { entries: rows.map((r) => r.toJSON()), page: Number(page), limit: Number(limit), total };
+  return { entries: rows.map((r) => r.toJSON()), page: safePage, limit: safeLimit, total };
 }

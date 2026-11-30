@@ -8,7 +8,11 @@
 
 /** Commission % may have up to 2 decimals (e.g. 12.5). Work in basis points to stay integral. */
 export function toBasisPoints(pct) {
-  return Math.round(Number(pct) * 100);
+  const num = Number(pct);
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    throw new RangeError(`Expected commission percentage between 0 and 100, got ${pct}`);
+  }
+  return Math.round(num * 100);
 }
 
 export function assertPaise(n) {

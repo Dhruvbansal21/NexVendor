@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Vendor } from '../models/Vendor.js';
-import { conflict, notFound, forbidden, internalRequest, logger, emitEvent } from '@marketplace/shared';
+import { conflict, notFound, forbidden, internalRequest, logger, emitEvent, parsePagination } from '@marketplace/shared';
 
 function generateSlug(text) {
   return text
@@ -87,17 +87,17 @@ export async function getVendors({ status, page = 1, limit = 12, isPublic = true
     query.status = status;
   }
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 12 });
   const [vendors, total] = await Promise.all([
-    Vendor.find(query).skip(skip).limit(Number(limit)).sort({ createdAt: -1 }),
+    Vendor.find(query).skip(skip).limit(safeLimit).sort({ createdAt: -1 }),
     Vendor.countDocuments(query)
   ]);
 
   const data = isPublic ? vendors.map(v => v.toPublicJSON()) : vendors.map(v => v.toJSON());
   return {
     vendors: data,
-    page: Number(page),
-    limit: Number(limit),
+    page: safePage,
+    limit: safeLimit,
     total
   };
 }
