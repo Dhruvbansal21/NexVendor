@@ -2,7 +2,7 @@ import { describe, test, expect, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { authenticateGateway, authorizeRole } from '../src/middleware/auth.js';
 
-const SECRET = process.env.JWT_SECRET || 'change-me-dev-only-secret-key-32chars-min';
+const SECRET = process.env.JWT_SECRET;
 
 describe('authenticateGateway', () => {
   test('strips spoofed internal and user headers even on unauthenticated requests', () => {

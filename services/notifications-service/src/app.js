@@ -1,5 +1,5 @@
 import express from 'express';
-import { rejectOperatorQuery } from '@marketplace/shared';
+import { rejectOperatorQuery, trustGatewayHeaders } from '@marketplace/shared';
 import mongoose from 'mongoose';
 import {
   correlationIdMiddleware,
@@ -17,6 +17,7 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 export function createApp() {
   const app = express();
   app.use(express.json());
+  app.use(trustGatewayHeaders); // identity headers are only believed when sent by the gateway
   app.use(rejectOperatorQuery); // blocks ?status[$ne]=x style NoSQL operator injection
   app.use(correlationIdMiddleware);
 

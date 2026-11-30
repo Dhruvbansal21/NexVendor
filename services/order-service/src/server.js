@@ -7,7 +7,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { logger, startMessaging, startConsumer } from '@marketplace/shared';
+import { logger, startMessaging, startConsumer, assertRequiredSecrets } from '@marketplace/shared';
 import {
   onPaymentSucceeded,
   onPaymentFailed,
@@ -20,6 +20,7 @@ import { onRefundCompleted } from './services/returnService.js';
 const PORT = process.env.PORT_ORDERS || 4004;
 
 async function start() {
+  assertRequiredSecrets();
   await connectDB(process.env.MONGO_URI_ORDERS);
   await startMessaging('order-service');
   await startConsumer({

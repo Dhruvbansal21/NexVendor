@@ -7,12 +7,13 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { logger, startMessaging, startConsumer } from '@marketplace/shared';
+import { logger, startMessaging, startConsumer, assertRequiredSecrets } from '@marketplace/shared';
 import { reserveForOrder, releaseForSubOrder } from './services/reservationService.js';
 
 const PORT = process.env.PORT_CATALOGUE || 4003;
 
 async function start() {
+  assertRequiredSecrets();
   await connectDB(process.env.MONGO_URI_CATALOGUE);
   await startMessaging('catalogue-service');
   await startConsumer({

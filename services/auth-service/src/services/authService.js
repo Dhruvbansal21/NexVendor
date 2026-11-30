@@ -1,9 +1,8 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
-import { conflict, unauthorized, notFound } from '@marketplace/shared';
+import { conflict, unauthorized, notFound, getSecret } from '@marketplace/shared';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'change-me-dev-only-secret-key-32chars-min';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
 
 export async function register({ name, email, password, role }) {
@@ -24,7 +23,7 @@ export async function register({ name, email, password, role }) {
 
   const token = jwt.sign(
     { id: user._id.toString(), email: user.email, role: user.role },
-    JWT_SECRET,
+    getSecret('JWT_SECRET'),
     { expiresIn: JWT_EXPIRES_IN }
   );
 
@@ -47,7 +46,7 @@ export async function login({ email, password }) {
 
   const token = jwt.sign(
     { id: user._id.toString(), email: user.email, role: user.role },
-    JWT_SECRET,
+    getSecret('JWT_SECRET'),
     { expiresIn: JWT_EXPIRES_IN }
   );
 

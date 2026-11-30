@@ -54,3 +54,72 @@ describe('Round 1: NoSQL operator injection through query strings', () => {
     expect(Array.isArray(res.body.data)).toBe(true);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Round 2: services only trust identity that came through the gateway */
+/* ------------------------------------------------------------------ */
+import jwt from 'jsonwebtoken';
+import { gatewayToken } from '@marketplace/shared';
+
+const spoof = { 'x-user-id': '000000000000000000000001', 'x-user-role': 'admin' };
+
+describe('Round 2: identity headers are only trusted from the gateway', () => {
+  test('calling order-service directly with fake admin headers is rejected (401)', async () => {
+    const res = await fetch('http://127.0.0.1:4004/api/admin/orders?limit=1', { headers: spoof });
+    expect(res.status).toBe(401);
+  });
+
+  test('same attack on every service port that serves user-scoped routes', async () => {
+    const targets = [
+      'http://127.0.0.1:4004/api/orders/my-orders',
+      'http://127.0.0.1:4005/api/admin/settlements/summary',
+      'http://127.0.0.1:4006/api/notifications',
+      'http://127.0.0.1:4002/api/vendors/me'
+    ];
+    for (const url of targets) {
+      const res = await fetch(url, { headers: { ...spoof, 'x-user-role': 'customer' } });
+      expect([401, 403], url).toContain(res.status);
+    }
+  });
+
+  test('headers that raw controllers read directly (not via requireRole) are scrubbed too', async () => {
+    // GET /api/orders/:id reads x-user-id straight from req.headers; with a spoofed admin id it must see no user.
+    const res = await fetch('http://127.0.0.1:4004/api/orders/000000000000000000000301', { headers: spoof });
+    expect(res.status).toBe(404); // "not found" — it did NOT treat the caller as admin/owner
+  });
+
+  test('the legitimate path still works: a request carrying the gateway token is accepted', async () => {
+    const res = await fetch('http://127.0.0.1:4004/api/admin/orders?limit=1', {
+      headers: { ...spoof, 'x-gateway-token': gatewayToken() }
+    });
+    expect(res.status).toBe(200);
+  });
+
+  test('a client cannot smuggle identity or the gateway token through the gateway', async () => {
+    const c = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'customer1@demo.test', password: PASSWORD }) });
+    const res = await api('/api/admin/orders', {
+      token: c.body.data.token,
+      headers: { ...spoof, 'x-gateway-token': 'whatever', 'x-internal-key': 'whatever' }
+    });
+    expect(res.status).toBe(403); // still a customer
+  });
+
+  test('service-to-service /internal routes stay unreachable through the gateway', async () => {
+    expect((await api('/internal/stats')).status).toBe(403);
+  });
+});
+
+describe('Round 2: JWT forgery', () => {
+  test('an unsigned (alg: none) token is rejected', async () => {
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const forged = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ id: '000000000000000000000001', email: 'admin@demo.test', role: 'admin' })}.`;
+    const res = await api('/api/admin/orders', { token: forged });
+    expect(res.status).toBe(401);
+  });
+
+  test('a token signed with the old built-in default secret is rejected', async () => {
+    const forged = jwt.sign({ id: '000000000000000000000001', email: 'admin@demo.test', role: 'admin' }, 'change-me-dev-only-secret-key-32chars-min');
+    const res = await api('/api/admin/orders', { token: forged });
+    expect(res.status).toBe(401);
+  });
+});

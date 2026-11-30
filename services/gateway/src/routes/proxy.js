@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import { authenticateGateway, authorizeRole } from '../middleware/auth.js';
-import { logger, forbidden, badRequest } from '@marketplace/shared';
+import { logger, forbidden, badRequest, gatewayToken, GATEWAY_IDENTITY_HEADERS } from '@marketplace/shared';
 
 export function createGatewayRouter() {
   const router = Router();
@@ -20,6 +20,9 @@ export function createGatewayRouter() {
       pathRewrite: (path, req) => req.originalUrl,
       on: {
         proxyReq: (proxyReq, req) => {
+          // Never forward client-supplied identity or keys, even on public routes.
+          for (const h of [...GATEWAY_IDENTITY_HEADERS, 'x-internal-key', 'x-gateway-token']) proxyReq.removeHeader(h);
+          proxyReq.setHeader('x-gateway-token', gatewayToken());
           if (req.correlationId) {
             proxyReq.setHeader('x-correlation-id', req.correlationId);
           }

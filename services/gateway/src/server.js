@@ -6,9 +6,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 import { createApp } from './app.js';
-import { logger } from '@marketplace/shared';
+import { logger, assertRequiredSecrets } from '@marketplace/shared';
 
 const PORT = process.env.PORT_GATEWAY || 4000;
+assertRequiredSecrets(['JWT_SECRET', 'INTERNAL_API_KEY']);
 const app = createApp();
 
 const server = app.listen(PORT, () => {

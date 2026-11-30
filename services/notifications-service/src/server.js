@@ -9,11 +9,12 @@ process.env.SERVICE_NAME = 'notifications-service';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { handlers } from './services/notifier.js';
-import { logger, getMongoUri, getMongoOptions, sanitizeMongoUri, startMessaging, startConsumer } from '@marketplace/shared';
+import { logger, getMongoUri, getMongoOptions, sanitizeMongoUri, startMessaging, startConsumer, assertRequiredSecrets } from '@marketplace/shared';
 
 const PORT = process.env.PORT_NOTIFICATIONS || 4006;
 
 async function start() {
+  assertRequiredSecrets();
   const uri = process.env.MONGO_URI_NOTIFICATIONS || getMongoUri('MONGO_URI_NOTIFICATIONS', 'marketplace_notifications');
   await mongoose.connect(uri, getMongoOptions());
   logger.info(`[Notifications-Service] Connected to MongoDB at ${sanitizeMongoUri(uri)}`);

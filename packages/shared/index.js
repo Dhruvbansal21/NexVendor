@@ -11,3 +11,5 @@ export * from './db.js';
 export * from './broker.js';
 export * from './messaging.js';
 export * from './queryGuard.js';
+export * from './secrets.js';
+export * from './gatewayTrust.js';

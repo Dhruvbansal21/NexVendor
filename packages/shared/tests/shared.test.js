@@ -139,7 +139,7 @@ describe('requireInternalKey', () => {
     requireInternalKey({ headers: { 'x-internal-key': 'wrong' } }, {}, badNext);
     expect(badNext.mock.calls[0][0].statusCode).toBe(403);
 
-    const expected = process.env.INTERNAL_API_KEY || 'change-me-internal-secret-api-key';
+    const expected = process.env.INTERNAL_API_KEY;
     const goodNext = vi.fn();
     requireInternalKey({ headers: { 'x-internal-key': expected } }, {}, goodNext);
     expect(goodNext).toHaveBeenCalledWith();

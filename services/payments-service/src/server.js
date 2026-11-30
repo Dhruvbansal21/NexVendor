@@ -9,7 +9,7 @@ process.env.SERVICE_NAME = 'payments-service';
 import cron from 'node-cron';
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { logger, startMessaging, startConsumer } from '@marketplace/shared';
+import { logger, startMessaging, startConsumer, assertRequiredSecrets } from '@marketplace/shared';
 import {
   handleOrderCreated,
   handleStockFailed,
@@ -22,6 +22,7 @@ import { runPayouts } from './services/payoutService.js';
 const PORT = process.env.PORT_PAYMENTS || 4005;
 
 async function start() {
+  assertRequiredSecrets();
   await connectDB(process.env.MONGO_URI_PAYMENTS);
   await startMessaging('payments-service');
 

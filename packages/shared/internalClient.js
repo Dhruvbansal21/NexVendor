@@ -1,4 +1,5 @@
 import { AppError } from './errors.js';
+import { getSecret } from './secrets.js';
 
 export async function internalRequest(url, {
   method = 'GET',
@@ -8,7 +9,7 @@ export async function internalRequest(url, {
 } = {}) {
   const reqHeaders = {
     'Content-Type': 'application/json',
-    'x-internal-key': process.env.INTERNAL_API_KEY || 'change-me-internal-secret-api-key',
+    'x-internal-key': getSecret('INTERNAL_API_KEY'),
     ...headers
   };
 
