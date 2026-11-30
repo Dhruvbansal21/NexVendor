@@ -1,13 +1,17 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import { correlationIdMiddleware, errorHandler, notFound } from '@marketplace/shared';
-import { apiLimiter } from './middleware/rateLimit.js';
+import { correlationIdMiddleware, errorHandler, notFound, rejectOperatorQuery } from '@marketplace/shared';
+import { apiLimiter, loginLimiter } from './middleware/rateLimit.js';
 import { createGatewayRouter } from './routes/proxy.js';
 import { dashboardRouter } from './dashboards/index.js';
 
 export function createApp() {
   const app = express();
+
+  // Behind nginx the client IP is in X-Forwarded-For; without this every user shares one rate-limit bucket.
+  // Set TRUST_PROXY=1 when running behind exactly one reverse proxy (docker-compose does).
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
   app.use(helmet());
   app.use(cors({
@@ -18,6 +22,8 @@ export function createApp() {
 
   app.use(correlationIdMiddleware);
   app.use(apiLimiter);
+  app.post('/api/auth/login', loginLimiter); // counts failed logins only
+  app.use(rejectOperatorQuery);
 
   // Health check endpoint
   app.get('/health', (req, res) => {

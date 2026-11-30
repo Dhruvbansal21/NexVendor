@@ -1,4 +1,5 @@
 import express from 'express';
+import { rejectOperatorQuery } from '@marketplace/shared';
 import mongoose from 'mongoose';
 import { correlationIdMiddleware, errorHandler, notFound } from '@marketplace/shared';
 import { vendorRouter } from './routes/vendorRoutes.js';
@@ -9,6 +10,7 @@ export function createApp() {
   const app = express();
 
   app.use(express.json());
+  app.use(rejectOperatorQuery); // blocks ?status[$ne]=x style NoSQL operator injection
   app.use(express.urlencoded({ extended: true }));
   app.use(correlationIdMiddleware);
 
