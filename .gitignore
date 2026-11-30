@@ -58,3 +58,20 @@ Thumbs.db
 scratch/
 deploy/.current-tag
 deploy/.previous-tag
+
+# Temporary and cache files
+*.tmp
+*.temp
+*.cache
+.eslintcache
+
+# Docker persistent data (local dev only)
+mongo_data/
+redis_data/
+
+# Test artifacts
+test-results/
+playwright-report/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
