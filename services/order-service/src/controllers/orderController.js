@@ -140,3 +140,13 @@ export async function handleCustomerCancelSubOrder(req, res, next) {
     next(err);
   }
 }
+
+export async function handleInternalHasPurchased(req, res, next) {
+  try {
+    const { customerId, productId } = req.query;
+    const purchased = await orderService.hasCustomerPurchasedProduct(customerId, productId);
+    return sendSuccess(res, { purchased }, 200);
+  } catch (err) {
+    next(err);
+  }
+}

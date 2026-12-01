@@ -125,3 +125,50 @@ export async function handleCheckStock(req, res, next) {
     next(err);
   }
 }
+
+export async function handleGetProductReviews(req, res, next) {
+  try {
+    const result = await catalogueService.getProductReviews(req.params.id, req.query);
+    return res.status(200).json({
+      data: result.reviews,
+      summary: result.summary,
+      page: result.page,
+      limit: result.limit,
+      total: result.total
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleUpsertProductReview(req, res, next) {
+  try {
+    const userId = req.headers['x-user-id'];
+    if (!userId) {
+      return next(unauthorized('Customer authentication required', 'UNAUTHORIZED'));
+    }
+    const result = await catalogueService.upsertProductReview(
+      userId,
+      req.params.id,
+      req.body,
+      req.correlationId,
+      req.headers['x-user-email']
+    );
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleDeleteMyReview(req, res, next) {
+  try {
+    const userId = req.headers['x-user-id'];
+    if (!userId) {
+      return next(unauthorized('Customer authentication required', 'UNAUTHORIZED'));
+    }
+    const result = await catalogueService.deleteMyReview(userId, req.params.id);
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    next(err);
+  }
+}

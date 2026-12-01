@@ -31,6 +31,12 @@ export const releaseStockSchema = z.object({
   ).min(1, 'At least one item is required for release')
 });
 
+export const upsertReviewSchema = z.object({
+  rating: z.number().int().min(1, 'Rating must be between 1 and 5').max(5, 'Rating must be between 1 and 5'),
+  title: z.string().trim().max(120, 'Title must be at most 120 characters').optional().default(''),
+  comment: z.string().trim().min(5, 'Review must be at least 5 characters').max(1000, 'Review must be at most 1000 characters')
+});
+
 export function validateBody(schema) {
   return (req, res, next) => {
     const result = schema.safeParse(req.body);

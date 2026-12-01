@@ -63,6 +63,17 @@ const productSchema = new mongoose.Schema(
       enum: ['draft', 'active'],
       default: 'draft',
       index: true
+    },
+    ratingAvg: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5
+    },
+    reviewCount: {
+      type: Number,
+      default: 0,
+      min: 0
     }
   },
   {

@@ -146,6 +146,20 @@ export function createGatewayRouter() {
     catalogueProxy
   );
 
+  // Reviews allow public GET, and customer POST/DELETE (declared before vendor-only product mutations)
+  router.use(
+    ['/api/catalogue/products/:id/reviews', '/api/products/:id/reviews'],
+    (req, res, next) => {
+      if (req.method === 'POST' || req.method === 'DELETE') {
+        return authenticateGateway({ required: true })(req, res, () => {
+          authorizeRole('customer')(req, res, next);
+        });
+      }
+      return next();
+    },
+    catalogueProxy
+  );
+
   // /api/catalogue/products & /api/products POST/PATCH/DELETE -> role: vendor
   const handleProductRole = (req, res, next) => {
     if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') {

@@ -1,5 +1,5 @@
 import { baseApi } from './baseApi';
-import type { User } from '../store/authSlice';
+import type { SavedAddress, User } from '../store/authSlice';
 
 export interface AuthResponse {
   data: {
@@ -7,6 +7,8 @@ export interface AuthResponse {
     user: User;
   };
 }
+
+export type NewAddressPayload = Omit<SavedAddress, 'id'>;
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -25,9 +27,48 @@ export const authApi = baseApi.injectEndpoints({
       })
     }),
     getMe: builder.query<{ data: User }, void>({
-      query: () => '/auth/me'
+      query: () => '/auth/me',
+      providesTags: ['Profile']
+    }),
+    updateMe: builder.mutation<{ data: User }, { name?: string; phone?: string }>({
+      query: (body) => ({
+        url: '/auth/me',
+        method: 'PATCH',
+        body
+      }),
+      invalidatesTags: ['Profile']
+    }),
+    addAddress: builder.mutation<{ data: User }, NewAddressPayload>({
+      query: (body) => ({
+        url: '/auth/me/addresses',
+        method: 'POST',
+        body
+      }),
+      invalidatesTags: ['Profile']
+    }),
+    setDefaultAddress: builder.mutation<{ data: User }, string>({
+      query: (addressId) => ({
+        url: `/auth/me/addresses/${addressId}/default`,
+        method: 'PATCH'
+      }),
+      invalidatesTags: ['Profile']
+    }),
+    deleteAddress: builder.mutation<{ data: User }, string>({
+      query: (addressId) => ({
+        url: `/auth/me/addresses/${addressId}`,
+        method: 'DELETE'
+      }),
+      invalidatesTags: ['Profile']
     })
   })
 });
 
-export const { useRegisterMutation, useLoginMutation, useGetMeQuery } = authApi;
+export const {
+  useRegisterMutation,
+  useLoginMutation,
+  useGetMeQuery,
+  useUpdateMeMutation,
+  useAddAddressMutation,
+  useSetDefaultAddressMutation,
+  useDeleteAddressMutation
+} = authApi;

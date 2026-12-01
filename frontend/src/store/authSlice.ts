@@ -1,10 +1,26 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  street: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
   role: 'customer' | 'vendor' | 'admin';
+  phone?: string;
+  addresses?: SavedAddress[];
+  createdAt?: string;
 }
 
 interface AuthState {
@@ -39,6 +55,10 @@ export const authSlice = createSlice({
       localStorage.setItem('token', action.payload.token);
       localStorage.setItem('user', JSON.stringify(action.payload.user));
     },
+    updateUser: (state, action: PayloadAction<User>) => {
+      state.user = action.payload;
+      localStorage.setItem('user', JSON.stringify(action.payload));
+    },
     logout: (state) => {
       state.token = null;
       state.user = null;
@@ -48,5 +68,5 @@ export const authSlice = createSlice({
   }
 });
 
-export const { setCredentials, logout } = authSlice.actions;
+export const { setCredentials, updateUser, logout } = authSlice.actions;
 export default authSlice.reducer;

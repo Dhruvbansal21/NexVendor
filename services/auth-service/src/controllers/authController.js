@@ -19,13 +19,53 @@ export async function handleLogin(req, res, next) {
   }
 }
 
+function getUserId(req) {
+  const userId = req.user?.id || req.headers['x-user-id'];
+  if (!userId) {
+    throw unauthorized('User identity missing', 'UNAUTHORIZED');
+  }
+  return userId;
+}
+
 export async function handleMe(req, res, next) {
   try {
-    const userId = req.user?.id || req.headers['x-user-id'];
-    if (!userId) {
-      return next(unauthorized('User identity missing', 'UNAUTHORIZED'));
-    }
-    const user = await authService.getMe(userId);
+    const user = await authService.getMe(getUserId(req));
+    return sendSuccess(res, user, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleUpdateMe(req, res, next) {
+  try {
+    const user = await authService.updateMe(getUserId(req), req.body);
+    return sendSuccess(res, user, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleAddAddress(req, res, next) {
+  try {
+    const user = await authService.addAddress(getUserId(req), req.body);
+    return sendSuccess(res, user, 201);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleSetDefaultAddress(req, res, next) {
+  try {
+    const user = await authService.setDefaultAddress(getUserId(req), req.params.addressId);
+    return sendSuccess(res, user, 200);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleDeleteAddress(req, res, next) {
+  try {
+    const user = await authService.deleteAddress(getUserId(req), req.params.addressId);
     return sendSuccess(res, user, 200);
   } catch (err) {
     next(err);

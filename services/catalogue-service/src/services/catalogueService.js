@@ -1,7 +1,11 @@
+import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
+import { Review } from '../models/Review.js';
 import { notFound, forbidden, conflict, badRequest, internalRequest, logger, parsePagination } from '@marketplace/shared';
 
 const VENDOR_URL = process.env.VENDOR_URL || 'http://127.0.0.1:4002';
+const AUTH_URL = process.env.AUTH_URL || 'http://127.0.0.1:4001';
+const ORDERS_URL = process.env.ORDERS_URL || 'http://127.0.0.1:4004';
 
 /**
  * Escapes regex metacharacters in user search input so queries like "c++" or "(sale)"
@@ -32,6 +36,7 @@ export async function getPublicProducts({
   search,
   category,
   vendorId,
+  inStock,
   page = 1,
   limit = 12,
   sort = '-createdAt'
@@ -50,6 +55,10 @@ export async function getPublicProducts({
     query.vendorId = vendorId;
   }
 
+  if (inStock === 'true' || inStock === true) {
+    query.stock = { $gt: 0 };
+  }
+
   const regex = buildSearchRegex(search);
   if (regex) {
     query.$or = [{ title: regex }, { description: regex }];
@@ -58,7 +67,10 @@ export async function getPublicProducts({
   const sortOption = {};
   if (sort === 'price_asc') sortOption.price = 1;
   else if (sort === 'price_desc') sortOption.price = -1;
-  else if (sort === 'title') sortOption.title = 1;
+  else if (sort === 'rating_desc') {
+    sortOption.ratingAvg = -1;
+    sortOption.reviewCount = -1;
+  } else if (sort === 'title') sortOption.title = 1;
   else sortOption.createdAt = -1;
 
   const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 12 });
@@ -330,4 +342,112 @@ export async function getStats() {
     outOfStockProducts,
     categoriesCount: categories.length
   };
+}
+
+/* ---------------------------------------------------------------------------
+ * Product Reviews (MongoDB-backed)
+ * ------------------------------------------------------------------------- */
+async function resolveCustomerName(userId, fallbackEmail, correlationId) {
+  try {
+    const res = await internalRequest(`${AUTH_URL}/internal/users/${userId}`, { correlationId });
+    if (res?.data?.name) return res.data.name;
+  } catch (err) {
+    logger.debug({ err: err.message, userId }, '[Catalogue] fallback customer name for review');
+  }
+  if (fallbackEmail && typeof fallbackEmail === 'string') {
+    return fallbackEmail.split('@')[0];
+  }
+  return 'Verified Customer';
+}
+
+async function checkVerifiedPurchase(customerId, productId, correlationId) {
+  try {
+    const res = await internalRequest(
+      `${ORDERS_URL}/internal/orders/has-purchased?customerId=${encodeURIComponent(customerId)}&productId=${encodeURIComponent(productId)}`,
+      { correlationId }
+    );
+    return Boolean(res?.data?.purchased);
+  } catch (err) {
+    logger.debug({ err: err.message, customerId, productId }, '[Catalogue] skipped verifiedPurchase lookup');
+    return false;
+  }
+}
+
+export async function buildRatingSummary(productId) {
+  const objectId = new mongoose.Types.ObjectId(productId);
+  const rows = await Review.aggregate([
+    { $match: { productId: objectId } },
+    { $group: { _id: '$rating', count: { $sum: 1 } } }
+  ]);
+
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let count = 0;
+  let weightedSum = 0;
+  for (const r of rows) {
+    if (r._id >= 1 && r._id <= 5) {
+      distribution[r._id] = r.count;
+      count += r.count;
+      weightedSum += r._id * r.count;
+    }
+  }
+  const average = count > 0 ? Math.round((weightedSum / count) * 10) / 10 : 0;
+  return { average, count, distribution };
+}
+
+export async function recomputeProductRating(productId) {
+  const summary = await buildRatingSummary(productId);
+  await Product.updateOne({ _id: productId }, { $set: { ratingAvg: summary.average, reviewCount: summary.count } });
+  return summary;
+}
+
+export async function getProductReviews(productId, { page = 1, limit = 20 } = {}) {
+  const product = await Product.findById(productId);
+  if (!product || product.status !== 'active' || product.vendorStatus !== 'verified') {
+    throw notFound('Product not found or not active', 'PRODUCT_NOT_FOUND');
+  }
+
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { defaultLimit: 20 });
+  const [reviews, total, summary] = await Promise.all([
+    Review.find({ productId }).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
+    Review.countDocuments({ productId }),
+    buildRatingSummary(productId)
+  ]);
+
+  return {
+    reviews: reviews.map((r) => r.toJSON()),
+    summary,
+    page: safePage,
+    limit: safeLimit,
+    total
+  };
+}
+
+export async function upsertProductReview(userId, productId, { rating, title = '', comment }, correlationId, fallbackEmail = null) {
+  const product = await Product.findById(productId);
+  if (!product || product.status !== 'active' || product.vendorStatus !== 'verified') {
+    throw notFound('Product not found or not active', 'PRODUCT_NOT_FOUND');
+  }
+
+  const [userName, verifiedPurchase] = await Promise.all([
+    resolveCustomerName(userId, fallbackEmail, correlationId),
+    checkVerifiedPurchase(userId, productId, correlationId)
+  ]);
+
+  const review = await Review.findOneAndUpdate(
+    { productId, userId },
+    { $set: { userName, rating, title, comment, verifiedPurchase } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  const summary = await recomputeProductRating(productId);
+  return { review: review.toJSON(), summary };
+}
+
+export async function deleteMyReview(userId, productId) {
+  const deleted = await Review.findOneAndDelete({ productId, userId });
+  if (!deleted) {
+    throw notFound('Review not found', 'REVIEW_NOT_FOUND');
+  }
+  const summary = await recomputeProductRating(productId);
+  return { message: 'Review removed', summary };
 }

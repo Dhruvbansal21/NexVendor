@@ -9,6 +9,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useCreateOrderMutation } from '../api/orderApi';
+import { useGetMeQuery } from '../api/authApi';
 import { useAppDispatch, useAppSelector } from '../store';
 import { clearCart } from '../store/cartSlice';
 import { addToast } from '../store/toastSlice';
@@ -21,6 +22,9 @@ export const CheckoutPage: React.FC = () => {
 
   const auth = useAppSelector((state) => state.auth);
   const cartItems = useAppSelector((state) => state.cart.items);
+  const { data: meData } = useGetMeQuery();
+  const savedAddresses = meData?.data?.addresses || [];
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
 
   // Generate Idempotency-Key with crypto.randomUUID() when page opens; reuse on retry!
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
@@ -37,6 +41,22 @@ export const CheckoutPage: React.FC = () => {
     country: 'India',
     phone: '+919876543210'
   });
+
+  useEffect(() => {
+    if (savedAddresses.length > 0 && !selectedAddressId && !shippingAddress.street) {
+      const def = savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
+      setSelectedAddressId(def.id);
+      setShippingAddress({
+        fullName: def.fullName,
+        street: def.street,
+        city: def.city,
+        state: def.state,
+        postalCode: def.postalCode,
+        country: def.country || 'India',
+        phone: def.phone
+      });
+    }
+  }, [savedAddresses, selectedAddressId, shippingAddress.street]);
 
   const [paymentMethod, setPaymentMethod] = useState<'demo_card' | 'demo_fail'>('demo_card');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -145,9 +165,57 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Shipping Address Box */}
             <div className="bg-white rounded-3xl border border-stone-200/80 p-6 shadow-sm">
-              <h2 className="text-base font-extrabold text-stone-900 mb-4 pb-3 border-b border-stone-100">
-                1. Shipping Address
-              </h2>
+              <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-stone-100">
+                <h2 className="text-base font-extrabold text-stone-900">
+                  1. Shipping Address
+                </h2>
+                <Link to="/profile" className="text-xs font-semibold text-brand-600 hover:text-brand-700">
+                  Manage saved addresses
+                </Link>
+              </div>
+
+              {savedAddresses.length > 0 && (
+                <div className="mb-5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2">
+                    Use a saved address
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {savedAddresses.map((addr) => (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAddressId(addr.id);
+                          setShippingAddress({
+                            fullName: addr.fullName,
+                            street: addr.street,
+                            city: addr.city,
+                            state: addr.state,
+                            postalCode: addr.postalCode,
+                            country: addr.country || 'India',
+                            phone: addr.phone
+                          });
+                        }}
+                        className={`text-left p-3 rounded-2xl border text-xs transition ${
+                          selectedAddressId === addr.id
+                            ? 'bg-brand-50/60 border-brand-300'
+                            : 'bg-stone-50 border-stone-200 hover:bg-stone-100/70'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <span className="font-bold text-stone-900">{addr.label || 'Home'}</span>
+                          {addr.isDefault && (
+                            <span className="text-[10px] font-bold text-emerald-700">Default</span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-stone-600 truncate">
+                          {addr.street}, {addr.city} ({addr.postalCode})
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div>

@@ -13,6 +13,7 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { MyOrdersPage } from './pages/MyOrdersPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { VendorOnboardingPage } from './pages/vendor/VendorOnboardingPage';
 import { VendorDashboardPage } from './pages/vendor/VendorDashboardPage';
 import { VendorProductsPage } from './pages/vendor/VendorProductsPage';
@@ -55,6 +56,14 @@ export function App() {
               element={
                 <RoleRoute allowedRoles={['customer']}>
                   <MyOrdersPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <RoleRoute allowedRoles={['customer', 'vendor', 'admin']}>
+                  <ProfilePage />
                 </RoleRoute>
               }
             />

@@ -23,6 +23,30 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required')
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string()
+    .min(2, 'Name must be at least 2 characters')
+    .max(100, 'Name must not exceed 100 characters')
+    .trim()
+    .optional(),
+  phone: z.string()
+    .max(30, 'Phone number must not exceed 30 characters')
+    .trim()
+    .optional()
+});
+
+export const addressSchema = z.object({
+  label: z.string().max(40, 'Label must not exceed 40 characters').trim().optional().default('Home'),
+  fullName: z.string().min(2, 'Full name is required').max(100).trim(),
+  phone: z.string().min(5, 'Phone number is required').max(30).trim(),
+  street: z.string().min(3, 'Street address is required').max(200).trim(),
+  city: z.string().min(2, 'City is required').max(80).trim(),
+  state: z.string().min(2, 'State is required').max(80).trim(),
+  postalCode: z.string().min(4, 'Postal code is required').max(20).trim(),
+  country: z.string().max(60).trim().optional().default('India'),
+  isDefault: z.boolean().optional().default(false)
+});
+
 export function validateBody(schema) {
   return (req, res, next) => {
     if (req.body?.role === 'admin') {

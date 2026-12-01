@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Store, CheckCircle } from 'lucide-react';
+import { ShoppingCart, Store, CheckCircle, Star, RotateCcw, ShieldCheck } from 'lucide-react';
 import { Product } from '../../api/catalogueApi';
 import { formatPrice } from '../../lib/formatters';
 import { useAppDispatch } from '../../store';
@@ -74,11 +74,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       </Link>
 
       <div className="p-4 flex flex-col flex-grow">
-        {/* Store snapshot badge */}
-        <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-1.5 font-medium">
-          <Store className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
-          <span className="truncate">{product.storeName}</span>
-          <CheckCircle className="w-3 h-3 text-emerald-500 flex-shrink-0" />
+        {/* Store & Rating Row */}
+        <div className="flex items-center justify-between gap-2 text-xs text-stone-500 mb-1.5 font-medium">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Store className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
+            <span className="truncate">{product.storeName}</span>
+            <CheckCircle className="w-3 h-3 text-emerald-500 flex-shrink-0" />
+          </div>
+          {typeof product.reviewCount === 'number' && product.reviewCount > 0 ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 flex-shrink-0">
+              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+              <span>{(product.ratingAvg ?? 0).toFixed(1)}</span>
+              <span className="text-stone-400 font-normal">({product.reviewCount})</span>
+            </span>
+          ) : (
+            <span className="text-[10px] font-semibold text-stone-400 flex-shrink-0">New</span>
+          )}
         </div>
 
         <Link to={`/products/${product.id}`} className="group-hover:text-brand-600 transition-colors">
@@ -89,6 +100,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <p className="text-xs text-stone-500 line-clamp-2 mb-3 flex-grow">
           {product.description}
         </p>
+
+        {/* Policy & Stock Labels */}
+        <div className="flex flex-wrap items-center gap-1.5 mb-3">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sand-50 border border-sand-200 text-[10px] font-semibold text-stone-600">
+            <RotateCcw className="w-2.5 h-2.5 text-emerald-600" />
+            7-day returns
+          </span>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sand-50 border border-sand-200 text-[10px] font-semibold text-stone-600">
+            <ShieldCheck className="w-2.5 h-2.5 text-brand-600" />
+            Escrow
+          </span>
+          {!isOutOfStock && product.stock > 5 && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/70 text-[10px] font-semibold text-emerald-700">
+              In stock
+            </span>
+          )}
+        </div>
 
         <div className="mt-auto pt-3 border-t border-stone-100 flex items-center justify-between">
           <div>

@@ -445,3 +445,13 @@ export async function getCustomerStats(customerId) {
   }
   return { totalOrders: orders.length, activeOrders, recentOrders: orders.slice(0, 5).map((o) => o.toJSON()) };
 }
+
+export async function hasCustomerPurchasedProduct(customerId, productId) {
+  if (!customerId || !productId) return false;
+  const hit = await Order.exists({
+    customerId,
+    status: 'confirmed',
+    'subOrders.items.productId': productId
+  });
+  return Boolean(hit);
+}

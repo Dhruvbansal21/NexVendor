@@ -53,7 +53,9 @@ export const baseApi = createApi({
     'Settlement',
     'Notification',
     'Return',
-    'Dispute'
+    'Dispute',
+    'Profile',
+    'Review'
   ],
   endpoints: () => ({})
 });

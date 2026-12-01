@@ -383,6 +383,122 @@ async function seed() {
       createdAt: new Date()
     },
 
+    // Additional TechNest products
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000215'),
+      vendorId: v1Id,
+      storeName: 'TechNest',
+      vendorStatus: 'verified',
+      title: 'Aluminium Vertical Laptop Stand',
+      description: 'CNC-machined anodised aluminium desk dock with adjustable silicone cradle for clutter-free dual-screen setups.',
+      price: 149900, // ₹1,499.00
+      category: 'Electronics',
+      stock: 18,
+      imageUrl: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000216'),
+      vendorId: v1Id,
+      storeName: 'TechNest',
+      vendorStatus: 'verified',
+      title: 'Warm Dimmable LED Desk Lamp',
+      description: 'Flicker-free matte metal task lamp with stepless warm-to-neutral colour temperature control and weighted base.',
+      price: 169900, // ₹1,699.00
+      category: 'Home & Living',
+      stock: 22,
+      imageUrl: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000217'),
+      vendorId: v1Id,
+      storeName: 'TechNest',
+      vendorStatus: 'verified',
+      title: 'Studio Cardioid USB Microphone',
+      description: 'Plug-and-play condenser microphone with zero-latency headphone monitoring, pop filter, and steel desk tripod.',
+      price: 279900, // ₹2,799.00
+      category: 'Electronics',
+      stock: 11,
+      imageUrl: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000218'),
+      vendorId: v1Id,
+      storeName: 'TechNest',
+      vendorStatus: 'verified',
+      title: 'GaN 65W Dual USB-C Charger',
+      description: 'Compact gallium nitride travel wall adapter with dual PD 3.0 ports capable of fast-charging laptops and phones simultaneously.',
+      price: 159900, // ₹1,599.00
+      category: 'Electronics',
+      stock: 4,
+      imageUrl: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+
+    // Additional Desi Threads products
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000219'),
+      vendorId: v2Id,
+      storeName: 'Desi Threads',
+      vendorStatus: 'verified',
+      title: 'Hand-Tufted Raw Cotton Throw',
+      description: 'Woven heavy-weave unbleached cotton throw blanket finished with hand-knotted tassels for sofas and reading chairs.',
+      price: 189900, // ₹1,899.00
+      category: 'Home & Living',
+      stock: 14,
+      imageUrl: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000220'),
+      vendorId: v2Id,
+      storeName: 'Desi Threads',
+      vendorStatus: 'verified',
+      title: 'Jaipur Blue Pottery Ceramic Planter',
+      description: 'Hand-painted quartz clay tabletop planter glazed in traditional cobalt florals with drainage tray included.',
+      price: 94900, // ₹949.00
+      category: 'Handicrafts',
+      stock: 16,
+      imageUrl: 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000221'),
+      vendorId: v2Id,
+      storeName: 'Desi Threads',
+      vendorStatus: 'verified',
+      title: 'Vetiver & Sandalwood Body Mist',
+      description: 'Small-batch steam-distilled khus root and Mysore sandalwood botanical body mist in a refillable amber glass spray.',
+      price: 69900, // ₹699.00
+      category: 'Beauty & Wellness',
+      stock: 28,
+      imageUrl: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+    {
+      _id: new mongoose.Types.ObjectId('000000000000000000000222'),
+      vendorId: v2Id,
+      storeName: 'Desi Threads',
+      vendorStatus: 'verified',
+      title: 'Block-Printed Mulmul Cotton Scarf',
+      description: 'Feather-light hand-loomed mulmul cotton stole stamped with carved teak blocks and natural madder root ink.',
+      price: 79900, // ₹799.00
+      category: 'Fashion & Apparel',
+      stock: 24,
+      imageUrl: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&auto=format&fit=crop&q=80',
+      status: 'active',
+      createdAt: new Date()
+    },
+
     // Green Basket (Pending vendor -> product status draft & vendorStatus pending)
     {
       _id: new mongoose.Types.ObjectId('000000000000000000000214'),
@@ -643,6 +759,68 @@ async function seed() {
     );
   }
 
+  // 6. PRODUCT REVIEWS (Upsert by productId + userId and update product ratingAvg / reviewCount)
+  console.log('Seeding Product Reviews...');
+  const c3Id = new mongoose.Types.ObjectId('000000000000000000000004');
+  const pid = (hex) => new mongoose.Types.ObjectId(hex);
+  const reviewsData = [
+    { productId: pid('000000000000000000000201'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Crisp ANC and all-day comfort', comment: 'Blocks metro noise remarkably well and the memory foam cups stay comfortable through long work calls.', verifiedPurchase: true, daysAgo: 3 },
+    { productId: pid('000000000000000000000201'), userId: c2Id, userName: 'Priya Patel', rating: 4, title: 'Great battery life for the price', comment: 'Lasted nearly a full week on one charge. Case feels sturdy and pairs fast over Bluetooth 5.3.', verifiedPurchase: false, daysAgo: 6 },
+    { productId: pid('000000000000000000000202'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Tactile keys with clean backlighting', comment: 'Solid weight on the desk and zero key wobble. Typing feels responsive without being overly loud.', verifiedPurchase: true, daysAgo: 2 },
+    { productId: pid('000000000000000000000202'), userId: c3Id, userName: 'Rohan Gupta', rating: 4, title: 'Sturdy compact layout', comment: 'Switches are crisp and the braided USB cable is a nice touch for the price.', verifiedPurchase: false, daysAgo: 5 },
+    { productId: pid('000000000000000000000203'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Relieved wrist strain within a week', comment: 'Takes a day to get used to the 57-degree grip, then regular mice feel flat afterward.', verifiedPurchase: false, daysAgo: 4 },
+    { productId: pid('000000000000000000000206'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Soft weave and clean stitching', comment: 'Pure khadi breathable fabric that works well in warm weather. Coconut shell buttons add real craft character.', verifiedPurchase: true, daysAgo: 2 },
+    { productId: pid('000000000000000000000206'), userId: c3Id, userName: 'Rohan Gupta', rating: 4, title: 'True to size after wash', comment: 'Pre-shrunk well, colour held up after cold hand wash, arrived neatly packed by Desi Threads.', verifiedPurchase: false, daysAgo: 7 },
+    { productId: pid('000000000000000000000207'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Fine handwork and warm drape', comment: 'The Sozni border embroidery is delicate and authentic. Worth every rupee as a gift.', verifiedPurchase: false, daysAgo: 8 },
+    { productId: pid('000000000000000000000208'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Rich indigo block print', comment: 'Natural dye tone looks even richer in daylight. Stitching at the collar and cuffs is tidy.', verifiedPurchase: false, daysAgo: 4 },
+    { productId: pid('000000000000000000000209'), userId: c3Id, userName: 'Rohan Gupta', rating: 4, title: 'Keeps water naturally cool', comment: 'Brass tap is drip-free after tightening the washer. Lovely earthy presence on our dining counter.', verifiedPurchase: false, daysAgo: 5 },
+    { productId: pid('000000000000000000000210'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Heavy rosewood grain & brass inlay', comment: 'Delivered well-cushioned with zero marks. Looks handmade in the best way.', verifiedPurchase: true, daysAgo: 1 },
+    { productId: pid('000000000000000000000211'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Thick solid brass finish', comment: 'Much heavier gauge than market alternatives and polishes up brightly.', verifiedPurchase: false, daysAgo: 3 },
+    { productId: pid('000000000000000000000212'), userId: c2Id, userName: 'Priya Patel', rating: 4, title: 'Clean lavender scent, no soot', comment: 'Subtle essential-oil throw that fills a bedroom without feeling synthetic.', verifiedPurchase: false, daysAgo: 6 },
+    { productId: pid('000000000000000000000213'), userId: c3Id, userName: 'Rohan Gupta', rating: 5, title: 'Absorbs cleanly at night', comment: 'Two drops go a long way. Warm saffron aroma and amber dropper bottle prevents spills.', verifiedPurchase: false, daysAgo: 4 },
+    { productId: pid('000000000000000000000215'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Rock-solid aluminium finish', comment: 'Holds my 16-inch laptop upright with zero wobble and frees up half my desk.', verifiedPurchase: false, daysAgo: 2 },
+    { productId: pid('000000000000000000000216'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Warm light without glare', comment: 'Dimmer dial is smooth and the warm setting feels cozy for evening reading.', verifiedPurchase: false, daysAgo: 3 },
+    { productId: pid('000000000000000000000217'), userId: c3Id, userName: 'Rohan Gupta', rating: 4, title: 'Clear voice pickup', comment: 'Immediate upgrade over headset mics on client calls and quick recordings.', verifiedPurchase: false, daysAgo: 5 },
+    { productId: pid('000000000000000000000218'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Replaces two bulky bricks', comment: 'Powers both laptop and phone fast while staying noticeably cooler than my old adapter.', verifiedPurchase: false, daysAgo: 2 },
+    { productId: pid('000000000000000000000219'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Soft textured weave', comment: 'Looks effortless draped across our armchair and has no synthetic sheen.', verifiedPurchase: false, daysAgo: 4 },
+    { productId: pid('000000000000000000000220'), userId: c1Id, userName: 'Aarav Sharma', rating: 5, title: 'Hand-painted glaze pops nicely', comment: 'Saucer catches extra water cleanly and the cobalt pattern is crisp.', verifiedPurchase: false, daysAgo: 3 },
+    { productId: pid('000000000000000000000221'), userId: c3Id, userName: 'Rohan Gupta', rating: 4, title: 'Earthy natural vetiver note', comment: 'Refreshing after a shower and fades gently instead of overpowering a room.', verifiedPurchase: false, daysAgo: 5 },
+    { productId: pid('000000000000000000000222'), userId: c2Id, userName: 'Priya Patel', rating: 5, title: 'Airy mulmul cotton', comment: 'Packs flat in a handbag and drapes effortlessly in humid weather.', verifiedPurchase: false, daysAgo: 2 }
+  ];
+
+  const groupedRatings = new Map();
+  for (const r of reviewsData) {
+    const ts = new Date(Date.now() - r.daysAgo * 86400000);
+    await connCat.collection('reviews').updateOne(
+      { productId: r.productId, userId: r.userId },
+      {
+        $set: {
+          productId: r.productId,
+          userId: r.userId,
+          userName: r.userName,
+          rating: r.rating,
+          title: r.title,
+          comment: r.comment,
+          verifiedPurchase: r.verifiedPurchase,
+          updatedAt: ts
+        },
+        $setOnInsert: { createdAt: ts }
+      },
+      { upsert: true }
+    );
+    const key = r.productId.toString();
+    const list = groupedRatings.get(key) || [];
+    list.push(r.rating);
+    groupedRatings.set(key, list);
+  }
+  for (const [prodId, ratings] of groupedRatings) {
+    const avg = Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10;
+    await connCat.collection('products').updateOne(
+      { _id: new mongoose.Types.ObjectId(prodId) },
+      { $set: { ratingAvg: avg, reviewCount: ratings.length } }
+    );
+  }
+
   // Count summaries
   const [totalUsers, totalVendors, totalProducts, totalOrders] = await Promise.all([
     connAuth.collection('users').countDocuments(),
@@ -664,7 +842,7 @@ async function seed() {
   console.log('======================================================');
   console.log(`• Total Users:    ${totalUsers}`);
   console.log(`• Total Vendors:  ${totalVendors} (2 verified, 1 pending)`);
-  console.log(`• Total Products: ${totalProducts} (12 active, 1 out-of-stock, 1 draft)`);
+  console.log(`• Total Products: ${totalProducts} (20 active, 1 out-of-stock, 1 draft)`);
   console.log(`• Total Orders:   ${totalOrders} (multi-vendor sub-orders across statuses)`);
   console.log('------------------------------------------------------');
   console.log('DEMO CREDENTIALS:');

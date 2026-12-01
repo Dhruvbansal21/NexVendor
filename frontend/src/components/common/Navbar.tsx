@@ -126,6 +126,15 @@ export const Navbar: React.FC = () => {
                       <p className="text-[11px] text-stone-500 truncate">{auth.user.email}</p>
                     </div>
 
+                    <Link
+                      to="/profile"
+                      onClick={() => setDropdownOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 font-medium"
+                    >
+                      <User className="w-4 h-4 text-stone-400" />
+                      <span>My Profile</span>
+                    </Link>
+
                     {/* Role-specific Links */}
                     {auth.user.role === 'customer' && (
                       <Link

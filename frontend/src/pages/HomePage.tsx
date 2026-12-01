@@ -16,6 +16,7 @@ import {
   Search
 } from 'lucide-react';
 import { useGetProductsQuery, useGetCategoriesQuery } from '../api/catalogueApi';
+import { useGetVendorsQuery } from '../api/vendorApi';
 import { ProductCard } from '../components/common/ProductCard';
 import { ProductCardSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
@@ -59,10 +60,13 @@ export const HomePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const currentCategory = searchParams.get('category') || '';
   const currentSearch = searchParams.get('search') || '';
+  const currentVendor = searchParams.get('vendorId') || '';
+  const currentInStock = searchParams.get('inStock') === 'true';
   const currentPage = Number(searchParams.get('page')) || 1;
   const currentSort = searchParams.get('sort') || '-createdAt';
 
   const { data: categoriesData } = useGetCategoriesQuery();
+  const { data: vendorsData } = useGetVendorsQuery({ limit: 50 });
   const {
     data: productsData,
     isLoading,
@@ -73,6 +77,8 @@ export const HomePage: React.FC = () => {
   } = useGetProductsQuery({
     category: currentCategory || undefined,
     search: currentSearch || undefined,
+    vendorId: currentVendor || undefined,
+    inStock: currentInStock || undefined,
     page: currentPage,
     limit: 8,
     sort: currentSort
@@ -101,6 +107,22 @@ export const HomePage: React.FC = () => {
     setSearchParams(next);
   };
 
+  const handleVendorChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const next = new URLSearchParams(searchParams);
+    if (e.target.value) next.set('vendorId', e.target.value);
+    else next.delete('vendorId');
+    next.set('page', '1');
+    setSearchParams(next);
+  };
+
+  const handleToggleInStock = () => {
+    const next = new URLSearchParams(searchParams);
+    if (currentInStock) next.delete('inStock');
+    else next.set('inStock', 'true');
+    next.set('page', '1');
+    setSearchParams(next);
+  };
+
   const handlePageChange = (newPage: number) => {
     const next = new URLSearchParams(searchParams);
     next.set('page', String(newPage));
@@ -109,10 +131,12 @@ export const HomePage: React.FC = () => {
   };
 
   const categories = categoriesData?.data || [];
+  const vendors = (vendorsData?.data || []).filter((v) => v.status === 'verified');
+  const selectedVendorName = vendors.find((v) => v.id === currentVendor)?.storeName;
   const products = productsData?.data || [];
   const total = productsData?.total || 0;
   const totalPages = Math.ceil(total / 8) || 1;
-  const isBrowsingAll = !currentCategory && !currentSearch;
+  const isBrowsingAll = !currentCategory && !currentSearch && !currentVendor && !currentInStock;
 
   return (
     <div>
@@ -312,23 +336,55 @@ export const HomePage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <ArrowUpDown className="w-3.5 h-3.5 text-stone-400" />
-            <select
-              value={currentSort}
-              onChange={handleSortChange}
-              className="text-xs bg-white border border-sand-200 rounded-lg px-2.5 py-2 font-medium text-stone-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+          <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleInStock}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition ${
+                currentInStock
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  : 'bg-white border-sand-200 text-stone-600 hover:bg-sand-100'
+              }`}
             >
-              <option value="-createdAt">Newest first</option>
-              <option value="price_asc">Price: low to high</option>
-              <option value="price_desc">Price: high to low</option>
-              <option value="title">A to Z</option>
-            </select>
+              In stock only
+            </button>
+
+            {vendors.length > 0 && (
+              <select
+                value={currentVendor}
+                onChange={handleVendorChange}
+                aria-label="Filter by store"
+                className="text-xs bg-white border border-sand-200 rounded-lg px-2.5 py-2 font-medium text-stone-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              >
+                <option value="">All stores</option>
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.storeName}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-stone-400" />
+              <select
+                value={currentSort}
+                onChange={handleSortChange}
+                aria-label="Sort products"
+                className="text-xs bg-white border border-sand-200 rounded-lg px-2.5 py-2 font-medium text-stone-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              >
+                <option value="-createdAt">Newest first</option>
+                <option value="rating_desc">Highest rated</option>
+                <option value="price_asc">Price: low to high</option>
+                <option value="price_desc">Price: high to low</option>
+                <option value="title">A to Z</option>
+              </select>
+            </div>
           </div>
         </div>
 
         {/* Active filters */}
-        {(currentCategory || currentSearch) && (
+        {(currentCategory || currentSearch || currentVendor || currentInStock) && (
           <div className="mb-6 flex flex-wrap items-center gap-2 text-xs">
             <span className="text-stone-500 font-medium">Filtered by</span>
             {currentCategory && (
@@ -337,6 +393,28 @@ export const HomePage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-800 font-semibold hover:bg-brand-100 transition"
               >
                 {currentCategory}
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+            {currentVendor && (
+              <button
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete('vendorId');
+                  setSearchParams(next);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-sand-300 text-stone-700 font-semibold hover:bg-sand-100 transition"
+              >
+                Store: {selectedVendorName || 'Selected'}
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+            {currentInStock && (
+              <button
+                onClick={handleToggleInStock}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100 transition"
+              >
+                In stock only
                 <span aria-hidden="true">&times;</span>
               </button>
             )}

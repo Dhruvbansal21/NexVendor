@@ -64,6 +64,76 @@ export async function getMe(userId) {
   return user.toJSON();
 }
 
+export async function updateMe(userId, { name, phone }) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw notFound('User not found', 'USER_NOT_FOUND');
+  }
+  if (name !== undefined) user.name = name;
+  if (phone !== undefined) user.phone = phone;
+  await user.save();
+  return user.toJSON();
+}
+
+export async function addAddress(userId, addressData) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw notFound('User not found', 'USER_NOT_FOUND');
+  }
+
+  const makeDefault = Boolean(addressData.isDefault) || user.addresses.length === 0;
+  if (makeDefault) {
+    for (const addr of user.addresses) {
+      addr.isDefault = false;
+    }
+  }
+
+  user.addresses.push({ ...addressData, isDefault: makeDefault });
+  await user.save();
+  return user.toJSON();
+}
+
+export async function setDefaultAddress(userId, addressId) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw notFound('User not found', 'USER_NOT_FOUND');
+  }
+
+  const target = user.addresses.id(addressId);
+  if (!target) {
+    throw notFound('Saved address not found', 'ADDRESS_NOT_FOUND');
+  }
+
+  for (const addr of user.addresses) {
+    addr.isDefault = addr._id.toString() === addressId;
+  }
+
+  await user.save();
+  return user.toJSON();
+}
+
+export async function deleteAddress(userId, addressId) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw notFound('User not found', 'USER_NOT_FOUND');
+  }
+
+  const target = user.addresses.id(addressId);
+  if (!target) {
+    throw notFound('Saved address not found', 'ADDRESS_NOT_FOUND');
+  }
+
+  const wasDefault = target.isDefault;
+  target.deleteOne();
+
+  if (wasDefault && user.addresses.length > 0) {
+    user.addresses[0].isDefault = true;
+  }
+
+  await user.save();
+  return user.toJSON();
+}
+
 export async function getStats() {
   const [totalUsers, customersCount, vendorsCount, adminsCount] = await Promise.all([
     User.countDocuments(),

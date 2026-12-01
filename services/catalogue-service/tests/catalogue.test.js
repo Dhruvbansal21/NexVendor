@@ -1,7 +1,10 @@
 import { describe, test, expect, vi, afterEach } from 'vitest';
-import { buildSearchRegex } from '../src/services/catalogueService.js';
+import mongoose from 'mongoose';
+import { buildSearchRegex, buildRatingSummary } from '../src/services/catalogueService.js';
 import { checkStock } from '../src/services/reservationService.js';
+import { upsertReviewSchema } from '../src/validators/productValidator.js';
 import { Product } from '../src/models/Product.js';
+import { Review } from '../src/models/Review.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -81,5 +84,29 @@ describe('checkStock', () => {
         lineTotal: 250000
       }
     ]);
+  });
+});
+
+describe('product reviews validation and aggregation', () => {
+  test('validates rating bounds and minimum review comment length', () => {
+    expect(upsertReviewSchema.safeParse({ rating: 6, comment: 'Too high' }).success).toBe(false);
+    expect(upsertReviewSchema.safeParse({ rating: 5, comment: 'Hi' }).success).toBe(false);
+    const ok = upsertReviewSchema.parse({ rating: 5, title: 'Solid', comment: 'Works cleanly and arrived on time.' });
+    expect(ok).toEqual({ rating: 5, title: 'Solid', comment: 'Works cleanly and arrived on time.' });
+  });
+
+  test('computes rounded average and star distribution from aggregate buckets', async () => {
+    const pid = new mongoose.Types.ObjectId().toString();
+    vi.spyOn(Review, 'aggregate').mockResolvedValue([
+      { _id: 5, count: 2 },
+      { _id: 4, count: 1 }
+    ]);
+
+    const summary = await buildRatingSummary(pid);
+    expect(summary).toEqual({
+      average: 4.7,
+      count: 3,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2 }
+    });
   });
 });

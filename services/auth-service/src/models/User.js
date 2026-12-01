@@ -1,6 +1,64 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+const savedAddressSchema = new mongoose.Schema(
+  {
+    label: {
+      type: String,
+      trim: true,
+      default: 'Home'
+    },
+    fullName: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    phone: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    street: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    city: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    state: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    postalCode: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    country: {
+      type: String,
+      default: 'India',
+      trim: true
+    },
+    isDefault: {
+      type: Boolean,
+      default: false
+    }
+  },
+  {
+    toJSON: {
+      transform: (doc, ret) => {
+        ret.id = ret._id.toString();
+        delete ret._id;
+        return ret;
+      }
+    }
+  }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -23,6 +81,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['customer', 'vendor', 'admin'],
       default: 'customer'
+    },
+    phone: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    addresses: {
+      type: [savedAddressSchema],
+      default: []
     }
   },
   {
