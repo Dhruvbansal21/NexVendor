@@ -272,6 +272,72 @@ describe('Order saga: order.created -> payment.* -> stock.* -> order confirmed',
   }, 120000);
 });
 
+describe('Multi-vendor checkout: one cart, one payment, one ledger row per vendor', () => {
+  test('S0: a cart with items from TWO vendors is paid, split and confirmed (regression: ledger insert needs ordered:true in a transaction)', async () => {
+    const p1 = await createProduct(tokens.v1, { price: 40000, stock: 5 });
+    const p2 = await createProduct(tokens.v2, { price: 25000, stock: 5 });
+    const res = await api('/api/orders', {
+      method: 'POST',
+      token: tokens.c1,
+      headers: { 'Idempotency-Key': `saga-${crypto.randomUUID()}` },
+      body: JSON.stringify({
+        items: [
+          { productId: p1, qty: 2 },
+          { productId: p2, qty: 1 }
+        ],
+        shippingAddress: ADDRESS
+      })
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data.subOrders).toHaveLength(2);
+    expect(res.body.data.totalAmount).toBe(105000);
+
+    // Used to hang in pending_payment forever: the payments handler threw on the 2nd ledger row.
+    const order = await waitOrder(tokens.c1, res.body.data.id, (o) => o.status === 'confirmed', 'multi-vendor confirmation');
+    expect(order.paymentStatus).toBe('paid');
+    expect(await stockOf(p1)).toBe(3);
+    expect(await stockOf(p2)).toBe(4);
+
+    // One captured payment for the whole basket, one escrow row per vendor, amounts add up.
+    const pay = await api(`/api/payments/order/${order.id}`, { token: tokens.c1 });
+    expect(pay.body.data.payment).toMatchObject({ status: 'captured', amount: 105000 });
+    const rows = (await api('/api/admin/settlements/ledger?limit=200', { token: tokens.admin })).body.data.filter((e) => e.orderId === order.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.gross).sort((a, b) => a - b)).toEqual([25000, 80000]);
+    expect(rows.reduce((s, r) => s + r.gross, 0)).toBe(order.totalAmount);
+    for (const r of rows) expect(r.commission).toBe(Math.round((r.gross * r.commissionPct) / 100));
+
+    // Each vendor sees only their own sub-order.
+    for (const [token, vendorId] of [[tokens.v1, VENDOR1_ID], [tokens.v2, VENDOR2_ID]]) {
+      const vo = (await api('/api/vendors/me/orders?limit=50', { token })).body.data.filter((o) => o.orderId === order.id);
+      expect(vo).toHaveLength(1);
+      expect(order.subOrders.find((s) => s.id === vo[0].subOrderId).vendorId).toBe(vendorId);
+    }
+  }, 90000);
+
+  test('S0b: a declined card fails the whole multi-vendor order cleanly (nothing reserved, all sub-orders cancelled)', async () => {
+    const p1 = await createProduct(tokens.v1, { stock: 5 });
+    const p2 = await createProduct(tokens.v2, { stock: 5 });
+    const res = await api('/api/orders', {
+      method: 'POST',
+      token: tokens.c1,
+      headers: { 'Idempotency-Key': `saga-${crypto.randomUUID()}` },
+      body: JSON.stringify({
+        items: [
+          { productId: p1, qty: 1 },
+          { productId: p2, qty: 1 }
+        ],
+        paymentMethod: 'demo_fail',
+        shippingAddress: ADDRESS
+      })
+    });
+    const order = await waitOrder(tokens.c1, res.body.data.id, (o) => o.status === 'payment_failed', 'payment failure');
+    expect(order.subOrders.every((s) => s.status === 'cancelled')).toBe(true);
+    expect(await stockOf(p1)).toBe(5);
+    expect(await stockOf(p2)).toBe(5);
+  }, 60000);
+});
+
 describe('Vendor payouts, commission, refunds and adjustments', () => {
   let payoutOrder;
   let payoutSub;

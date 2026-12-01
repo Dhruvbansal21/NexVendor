@@ -92,7 +92,9 @@ export async function handleOrderCreated(p, envelope) {
           commissionPct: pct,
           commission: commissionFor(sub.subtotal, pct)
         })),
-        opts
+        // One ledger row per vendor sub-order. Mongoose REQUIRES ordered:true to insert several
+        // documents inside a transaction; without it a multi-vendor order throws here.
+        session ? { session, ordered: true } : undefined
       );
       await emitEvent('payment.succeeded', succeededPayload(created, p), {
         session,
