@@ -1,6 +1,6 @@
 import * as catalogueService from '../services/catalogueService.js';
 import { checkStock } from '../services/reservationService.js';
-import { sendSuccess, sendPaginated, unauthorized } from '@marketplace/shared';
+import { sendSuccess, sendPaginated, unauthorized, badRequest } from '@marketplace/shared';
 
 export async function handleGetProducts(req, res, next) {
   try {
@@ -111,7 +111,11 @@ export async function handleSyncVendorStatus(req, res, next) {
 
 export async function handleInternalStats(req, res, next) {
   try {
-    const stats = await catalogueService.getStats();
+    const { vendorId } = req.query;
+    if (vendorId !== undefined && !/^[a-f0-9]{24}$/i.test(vendorId)) {
+      return next(badRequest('vendorId must be a 24-character id', [], 'INVALID_ID'));
+    }
+    const stats = await catalogueService.getStats(vendorId);
     return sendSuccess(res, stats, 200);
   } catch (err) {
     next(err);

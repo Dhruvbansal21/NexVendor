@@ -10,12 +10,14 @@ import { useGetAdminOrdersQuery } from '../../api/orderApi';
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatPrice, formatDate } from '../../lib/formatters';
+import { ErrorState } from '../../components/common/ErrorState';
+import { Pagination } from '../../components/common/Pagination';
 
 export const AdminOrdersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useGetAdminOrdersQuery({
+  const { data, isLoading, isError, error, refetch } = useGetAdminOrdersQuery({
     status: statusFilter || undefined,
     page,
     limit: 10
@@ -40,10 +42,13 @@ export const AdminOrdersPage: React.FC = () => {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="w-full sm:w-48 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-700 font-medium focus:border-brand-500 outline-none"
           >
-            <option value="">All Orders</option>
+            <option value="">All sub-order statuses</option>
             <option value="pending">Pending</option>
             <option value="confirmed">Confirmed</option>
             <option value="packed">Packed</option>
@@ -52,6 +57,15 @@ export const AdminOrdersPage: React.FC = () => {
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
+
+        {isError && (
+          <ErrorState
+            title="Could not load orders"
+            message={(error as any)?.data?.error?.message || 'The order service did not respond. Try again.'}
+            code={(error as any)?.data?.error?.code}
+            onRetry={refetch}
+          />
+        )}
 
         {/* Orders Table */}
         <div className="bg-white rounded-3xl border border-stone-200/80 overflow-hidden shadow-sm">
@@ -88,6 +102,9 @@ export const AdminOrdersPage: React.FC = () => {
                         <span className="text-[10px] text-stone-400">
                           {formatDate(o.createdAt)}
                         </span>
+                        <div className="mt-1">
+                          <StatusBadge status={o.status} />
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -126,9 +143,7 @@ export const AdminOrdersPage: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          {o.paymentStatus}
-                        </span>
+                        <StatusBadge status={o.paymentStatus} />
                       </td>
                     </tr>
                   ))
@@ -137,6 +152,7 @@ export const AdminOrdersPage: React.FC = () => {
             </table>
           </div>
         </div>
+        <Pagination page={page} limit={10} total={data?.total ?? 0} onPageChange={setPage} noun="orders" />
       </main>
     </div>
   );

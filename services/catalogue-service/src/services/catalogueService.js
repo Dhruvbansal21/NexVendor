@@ -326,13 +326,15 @@ export async function syncVendorStatus(vendorId, { status, storeName }, correlat
   return { updatedCount: result.modifiedCount };
 }
 
-export async function getStats() {
+/** Product counts. Pass a vendorId to scope them to one store (vendor dashboard); omit for platform-wide (admin). */
+export async function getStats(vendorId = null) {
+  const scope = vendorId ? { vendorId } : {};
   const [totalProducts, activeProducts, draftProducts, outOfStockProducts, categories] = await Promise.all([
-    Product.countDocuments(),
-    Product.countDocuments({ status: 'active' }),
-    Product.countDocuments({ status: 'draft' }),
-    Product.countDocuments({ stock: 0 }),
-    Product.distinct('category')
+    Product.countDocuments(scope),
+    Product.countDocuments({ ...scope, status: 'active' }),
+    Product.countDocuments({ ...scope, status: 'draft' }),
+    Product.countDocuments({ ...scope, stock: 0 }),
+    Product.distinct('category', scope)
   ]);
 
   return {

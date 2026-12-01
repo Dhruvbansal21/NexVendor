@@ -130,8 +130,9 @@ export function createGatewayRouter() {
         authorizeRole('admin')(req, res, next);
       });
     }
-    // Public safe listing
-    next();
+    // No ?status=: identify the caller if a token is present. Admins then get every vendor;
+    // everyone else (including anonymous visitors) gets the public list of verified stores.
+    return authenticateGateway({ required: false })(req, res, next);
   }, vendorProxy);
 
   // Generic /api/vendors (e.g. GET /api/vendors/:id)

@@ -25,6 +25,17 @@ const checkIdempotency = (req, res, next) => {
       }
     });
   }
+  const key = idempotencyKey.trim();
+  if (key.length > 128 || !/^[A-Za-z0-9_.:-]+$/.test(key)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_IDEMPOTENCY_KEY',
+        message: 'Idempotency-Key must be 1-128 characters: letters, digits, "-", "_", ".", ":" (a UUID works)',
+        details: [],
+        correlationId: req.correlationId || ''
+      }
+    });
+  }
   next();
 };
 

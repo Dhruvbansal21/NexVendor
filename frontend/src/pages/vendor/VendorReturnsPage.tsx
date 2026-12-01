@@ -4,13 +4,14 @@ import { useGetVendorReturnsQuery, useDecideReturnMutation } from '../../api/fin
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorState } from '../../components/common/ErrorState';
 import { formatPrice, formatDate } from '../../lib/formatters';
 import { useAppDispatch } from '../../store';
 import { addToast } from '../../store/toastSlice';
 
 export const VendorReturnsPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { data, isLoading } = useGetVendorReturnsQuery(undefined, { pollingInterval: 10000 });
+  const { data, isLoading, isError, error, refetch } = useGetVendorReturnsQuery(undefined, { pollingInterval: 10000 });
   const [decide, { isLoading: isDeciding }] = useDecideReturnMutation();
   const returns = data?.data ?? [];
 
@@ -42,7 +43,13 @@ export const VendorReturnsPage: React.FC = () => {
           </p>
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <ErrorState
+            title="Could not load return requests"
+            message={(error as any)?.data?.error?.message || 'The order service did not respond. Try again.'}
+            onRetry={refetch}
+          />
+        ) : isLoading ? (
           <div className="h-40 bg-white rounded-3xl border border-stone-200 animate-pulse" />
         ) : returns.length === 0 ? (
           <EmptyState title="No return requests" description="Return requests from customers will appear here." />

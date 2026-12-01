@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Store,
   UploadCloud,
@@ -29,9 +29,30 @@ export const VendorOnboardingPage: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Re-applying after a rejection: start from what was submitted before instead of an empty form
+  useEffect(() => {
+    if (vendor?.status === 'rejected') {
+      setStoreName((v) => v || vendor.storeName);
+      setDescription((v) => v || vendor.description || '');
+      setContactEmail((v) => v || vendor.contactEmail);
+      setContactPhone((v) => v || vendor.contactPhone);
+    }
+  }, [vendor]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setErrorMsg('The KYC document is larger than 5 MB. Please upload a smaller file.');
+        return;
+      }
+      if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) {
+        setErrorMsg('The KYC document must be a PDF, JPG or PNG file.');
+        return;
+      }
+    }
 
     const formData = new FormData();
     formData.append('storeName', storeName);
@@ -120,6 +141,24 @@ export const VendorOnboardingPage: React.FC = () => {
               </div>
             )}
 
+            {vendor.status === 'suspended' && (
+              <div className="p-4 rounded-2xl bg-orange-50 border border-orange-200/80 flex items-start gap-3 text-xs text-orange-900">
+                <ShieldAlert className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <strong className="font-bold block">Store Suspended</strong>
+                  <p className="mt-0.5 text-orange-800 leading-relaxed">
+                    Your products are hidden from the marketplace and payouts are on hold (your held earnings are safe).
+                    {vendor.suspensionReason ? (
+                      <>
+                        {' '}Reason: <strong>{vendor.suspensionReason}</strong>.
+                      </>
+                    ) : null}{' '}
+                    Contact the marketplace admin to have the suspension reviewed.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-4 border-t border-stone-100 text-xs">
               <div>
                 <span className="text-[10px] uppercase font-bold text-stone-400 block">Contact Email</span>
@@ -131,7 +170,7 @@ export const VendorOnboardingPage: React.FC = () => {
               </div>
               <div>
                 <span className="text-[10px] uppercase font-bold text-stone-400 block">Platform Commission</span>
-                <span className="font-semibold text-stone-800">{vendor.commissionPct || 10}%</span>
+                <span className="font-semibold text-stone-800">{vendor.commissionPct ?? 10}%</span>
               </div>
             </div>
           </div>

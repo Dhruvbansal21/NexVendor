@@ -123,3 +123,57 @@ describe('Round 2: JWT forgery', () => {
     expect(res.status).toBe(401);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Round 3: CORS allow-list and order size limits                      */
+/* ------------------------------------------------------------------ */
+const address = { fullName: 'Aarav Sharma', street: 'Indiranagar', city: 'Bengaluru', state: 'Karnataka', postalCode: '560038' };
+const placeOrder = (token, items, key = `sec-${Date.now()}-${Math.random().toString(36).slice(2)}`) =>
+  api('/api/orders', { method: 'POST', token, headers: { 'Idempotency-Key': key }, body: JSON.stringify({ items, shippingAddress: address }) });
+
+describe('Round 3: CORS allow-list (live gateway)', () => {
+  test('a configured dev origin is allowed', async () => {
+    const res = await fetch(`${GATEWAY}/health`, { headers: { Origin: 'http://localhost:5173' } });
+    expect(res.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+
+  test('an unknown website origin gets no CORS approval', async () => {
+    const res = await fetch(`${GATEWAY}/health`, { headers: { Origin: 'https://evil.example' } });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    const pre = await fetch(`${GATEWAY}/api/orders`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' }
+    });
+    expect(pre.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('Round 3: order size limits (live)', () => {
+  let customerToken;
+  beforeAll(async () => {
+    const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'customer1@demo.test', password: PASSWORD }) });
+    customerToken = r.body.data.token;
+  });
+
+  test('absurd quantity is a 400 validation error, not a database query', async () => {
+    const res = await placeOrder(customerToken, [{ productId: '000000000000000000000201', qty: 999999999 }]);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('more than 50 cart lines is rejected', async () => {
+    const items = Array.from({ length: 51 }, (_, i) => ({ productId: `00000000000000000${String(i).padStart(7, '0')}`, qty: 1 }));
+    const res = await placeOrder(customerToken, items);
+    expect(res.status).toBe(400);
+  });
+
+  test('Idempotency-Key must be short and use safe characters', async () => {
+    const item = [{ productId: '000000000000000000000201', qty: 1 }];
+    const long = await placeOrder(customerToken, item, 'k'.repeat(129));
+    expect(long.status).toBe(400);
+    expect(long.body.error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+    const odd = await placeOrder(customerToken, item, 'bad key with spaces & symbols');
+    expect(odd.status).toBe(400);
+    expect(odd.body.error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+  });
+});

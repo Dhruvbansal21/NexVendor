@@ -416,8 +416,10 @@ export async function getVendorStats(vendorId) {
   for (const o of orders) {
     for (const sub of o.subOrders) {
       if (sub.vendorId.toString() === vendorId) {
-        if (sub.status !== 'cancelled') totalSalesPaise += sub.subtotal;
-        totalSubOrders++;
+        if (sub.status !== 'cancelled') {
+          totalSalesPaise += sub.subtotal;
+          totalSubOrders++;
+        }
         if (sub.status === 'pending') pendingOrders++;
         if (recentOrders.length < 5) {
           recentOrders.push({

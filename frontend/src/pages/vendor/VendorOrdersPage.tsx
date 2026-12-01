@@ -17,6 +17,8 @@ import {
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatPrice, formatDate } from '../../lib/formatters';
+import { ErrorState } from '../../components/common/ErrorState';
+import { Pagination } from '../../components/common/Pagination';
 import { useAppDispatch } from '../../store';
 import { addToast } from '../../store/toastSlice';
 
@@ -25,7 +27,7 @@ export const VendorOrdersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading, refetch } = useGetVendorOrdersQuery({
+  const { data, isLoading, isError, error, refetch } = useGetVendorOrdersQuery({
     status: statusFilter || undefined,
     page,
     limit: 10
@@ -85,7 +87,10 @@ export const VendorOrdersPage: React.FC = () => {
           {/* Status Filter Tabs */}
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="w-full sm:w-48 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-700 font-medium focus:border-brand-500 outline-none"
           >
             <option value="">All Sub-Orders</option>
@@ -97,6 +102,15 @@ export const VendorOrdersPage: React.FC = () => {
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
+
+        {isError && (
+          <ErrorState
+            title="Could not load your orders"
+            message={(error as any)?.data?.error?.message || 'The order service did not respond. Try again.'}
+            code={(error as any)?.data?.error?.code}
+            onRetry={refetch}
+          />
+        )}
 
         {/* Orders List */}
         {isLoading ? (
@@ -262,6 +276,7 @@ export const VendorOrdersPage: React.FC = () => {
             ))}
           </div>
         )}
+        <Pagination page={page} limit={10} total={data?.total ?? 0} onPageChange={setPage} noun="orders" />
       </main>
     </div>
   );

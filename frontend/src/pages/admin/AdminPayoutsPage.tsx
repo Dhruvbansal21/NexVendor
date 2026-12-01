@@ -17,6 +17,7 @@ import {
   useLazyReconcileQuery,
   useRunPayoutsMutation
 } from '../../api/financeApi';
+import { useGetVendorsQuery } from '../../api/vendorApi';
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatCard } from '../../components/common/StatCard';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -29,6 +30,9 @@ export const AdminPayoutsPage: React.FC = () => {
   const { data: summary } = useGetSettlementSummaryQuery();
   const { data: payouts } = useGetAllPayoutsQuery();
   const { data: analytics } = useGetAnalyticsQuery(30);
+  // Show store names instead of raw ids
+  const { data: vendorsData } = useGetVendorsQuery({ limit: 50 });
+  const storeName = new Map((vendorsData?.data ?? []).map((v) => [v.id, v.storeName]));
   const [runPayouts, { isLoading: isRunning }] = useRunPayoutsMutation();
   const [reconcile, { data: recon, isFetching: isReconciling }] = useLazyReconcileQuery();
   const [includeHold, setIncludeHold] = useState(false);
@@ -185,7 +189,10 @@ export const AdminPayoutsPage: React.FC = () => {
                 ) : (
                   rows.map((p) => (
                     <tr key={p.id} className="hover:bg-stone-50/60">
-                      <td className="py-3 px-4 font-mono text-[11px]">{(p.vendorId || '').slice(-6).toUpperCase()}</td>
+                      <td className="py-3 px-4">
+                        <span className="font-semibold text-stone-800 block">{storeName.get(p.vendorId || '') ?? 'Unknown store'}</span>
+                        <span className="font-mono text-[10px] text-stone-400">{(p.vendorId || '').slice(-6).toUpperCase()}</span>
+                      </td>
                       <td className="py-3 px-4 text-stone-600">{formatDate(p.paidAt || p.periodEnd)}</td>
                       <td className="py-3 px-4 text-right">{formatPrice(p.grossAmount)}</td>
                       <td className="py-3 px-4 text-right text-stone-500">{formatPrice(p.commission)}</td>

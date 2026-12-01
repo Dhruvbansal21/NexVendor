@@ -13,7 +13,8 @@ import { addToast } from '../../store/toastSlice';
 
 export const VendorEarningsPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { data, isLoading, isError } = useGetVendorEarningsQuery(undefined, { pollingInterval: 15000 });
+  const { data, isLoading, isError, error } = useGetVendorEarningsQuery(undefined, { pollingInterval: 15000 });
+  const notOnboarded = (error as any)?.status === 404;
   const [updateAccount, { isLoading: isSaving }] = useUpdatePayoutAccountMutation();
   const [account, setAccount] = useState('');
 
@@ -44,7 +45,9 @@ export const VendorEarningsPage: React.FC = () => {
 
         {isError && (
           <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-            Finish store onboarding to see earnings.
+            {notOnboarded
+              ? 'Finish store onboarding to see earnings.'
+              : (error as any)?.data?.error?.message || 'Earnings could not be loaded right now. Please try again shortly.'}
           </div>
         )}
 

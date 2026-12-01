@@ -20,16 +20,18 @@ import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { formatDate } from '../../lib/formatters';
+import { ErrorState } from '../../components/common/ErrorState';
+import { Pagination } from '../../components/common/Pagination';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { addToast } from '../../store/toastSlice';
 
 export const AdminVendorsPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const auth = useAppSelector((state) => state.auth);
-  const [activeTab, setActiveTab] = useState<'pending' | 'verified' | 'rejected' | ''>('pending');
+  const [activeTab, setActiveTab] = useState<'pending' | 'verified' | 'rejected' | 'suspended' | ''>('pending');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading, refetch } = useGetVendorsQuery({
+  const { data, isLoading, isError, error, refetch } = useGetVendorsQuery({
     status: activeTab || undefined,
     page,
     limit: 10
@@ -160,6 +162,17 @@ export const AdminVendorsPage: React.FC = () => {
           </button>
 
           <button
+            onClick={() => { setActiveTab('suspended'); setPage(1); }}
+            className={`px-4 py-2 text-xs font-bold border-b-2 transition -mb-px ${
+              activeTab === 'suspended'
+                ? 'border-brand-600 text-brand-600'
+                : 'border-transparent text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Suspended
+          </button>
+
+          <button
             onClick={() => { setActiveTab(''); setPage(1); }}
             className={`px-4 py-2 text-xs font-bold border-b-2 transition -mb-px ${
               activeTab === ''
@@ -170,6 +183,15 @@ export const AdminVendorsPage: React.FC = () => {
             All Vendors
           </button>
         </div>
+
+        {isError && (
+          <ErrorState
+            title="Could not load vendors"
+            message={(error as any)?.data?.error?.message || 'The vendor service did not respond. Try again.'}
+            code={(error as any)?.data?.error?.code}
+            onRetry={refetch}
+          />
+        )}
 
         {/* Vendors Table */}
         <div className="bg-white rounded-3xl border border-stone-200/80 overflow-hidden shadow-sm">
@@ -307,6 +329,8 @@ export const AdminVendorsPage: React.FC = () => {
             </table>
           </div>
         </div>
+
+        <Pagination page={page} limit={10} total={data?.total ?? 0} onPageChange={setPage} noun="vendors" />
 
         {/* Verify Modal */}
         <ConfirmDialog

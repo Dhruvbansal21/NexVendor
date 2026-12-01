@@ -4,13 +4,14 @@ import { useGetDisputesQuery, useResolveDisputeMutation } from '../../api/financ
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';
+import { ErrorState } from '../../components/common/ErrorState';
 import { formatPrice, formatDate } from '../../lib/formatters';
 import { useAppDispatch } from '../../store';
 import { addToast } from '../../store/toastSlice';
 
 export const AdminDisputesPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { data, isLoading } = useGetDisputesQuery(undefined, { pollingInterval: 10000 });
+  const { data, isLoading, isError, error, refetch } = useGetDisputesQuery(undefined, { pollingInterval: 10000 });
   const [resolve, { isLoading: isResolving }] = useResolveDisputeMutation();
   const disputes = data?.data ?? [];
 
@@ -37,7 +38,13 @@ export const AdminDisputesPage: React.FC = () => {
           </p>
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <ErrorState
+            title="Could not load disputes"
+            message={(error as any)?.data?.error?.message || 'The order service did not respond. Try again.'}
+            onRetry={refetch}
+          />
+        ) : isLoading ? (
           <div className="h-40 bg-white rounded-3xl border border-stone-200 animate-pulse" />
         ) : disputes.length === 0 ? (
           <EmptyState title="No open disputes" description="Escalated returns show up here for a final decision." />

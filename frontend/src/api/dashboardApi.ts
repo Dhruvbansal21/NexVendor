@@ -12,6 +12,14 @@ export interface VendorDashboardData {
   status: 'pending' | 'verified' | 'rejected' | 'suspended' | 'not_onboarded';
   rejectionReason?: string;
   totalProducts: number;
+  productStats?: { total: number; active: number; draft: number; outOfStock: number };
+  suspensionReason?: string | null;
+  earnings?: {
+    heldInEscrowPaise: number;
+    availableForPayoutPaise: number;
+    paidOutPaise: number;
+    outstandingAdjustmentsPaise: number;
+  } | null;
   totalSalesPaise: number;
   totalSubOrders: number;
   pendingOrders: number;
@@ -49,8 +57,10 @@ export interface AdminDashboardData {
     totalSubOrders: number;
     totalRevenuePaise: number;
     statusCounts: Record<string, number>;
+    orderStatusCounts?: Record<string, number>;
     recentOrders: Order[];
   };
+  payments?: Record<string, unknown> | null;
   summary: {
     totalUsers: number;
     totalVendors: number;
@@ -62,6 +72,22 @@ export interface AdminDashboardData {
     escrowHeldPaise?: number;
     paidOutPaise?: number;
   };
+}
+
+export interface ServiceHealth {
+  status: string;
+  service?: string;
+  uptime?: number;
+  db?: string;
+  broker?: string;
+  error?: string;
+}
+
+export interface SystemHealth {
+  healthyCount: number;
+  totalCount: number;
+  checkedAt: string;
+  services: Record<string, ServiceHealth>;
 }
 
 export const dashboardApi = baseApi.injectEndpoints({
@@ -77,6 +103,9 @@ export const dashboardApi = baseApi.injectEndpoints({
     getAdminDashboard: builder.query<{ data: AdminDashboardData }, void>({
       query: () => '/dashboard/admin',
       providesTags: ['Dashboard']
+    }),
+    getAdminHealth: builder.query<{ data: SystemHealth }, void>({
+      query: () => '/dashboard/health'
     })
   })
 });
@@ -84,5 +113,6 @@ export const dashboardApi = baseApi.injectEndpoints({
 export const {
   useGetCustomerDashboardQuery,
   useGetVendorDashboardQuery,
-  useGetAdminDashboardQuery
+  useGetAdminDashboardQuery,
+  useGetAdminHealthQuery
 } = dashboardApi;

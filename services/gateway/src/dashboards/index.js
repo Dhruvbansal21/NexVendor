@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticateGateway, authorizeRole } from '../middleware/auth.js';
 import { sendSuccess, internalRequest, logger } from '@marketplace/shared';
+import { collectHealth } from '../health.js';
 
 export const dashboardRouter = Router();
 
@@ -72,9 +73,9 @@ dashboardRouter.get(
           { method: 'GET', correlationId }
         ).catch(() => ({ data: { totalSalesPaise: 0, totalSubOrders: 0, pendingOrders: 0, recentOrders: [] } })),
         internalRequest(
-          `${CATALOGUE_URL}/internal/stats`,
+          `${CATALOGUE_URL}/internal/stats?vendorId=${vendor.id}`, // THIS vendor's products only
           { method: 'GET', correlationId }
-        ).catch(() => ({ data: { totalProducts: 0 } })),
+        ).catch(() => ({ data: { totalProducts: 0, activeProducts: 0, draftProducts: 0, outOfStockProducts: 0 } })),
         internalRequest(
           `${PAYMENTS_URL}/internal/vendor-earnings/${vendor.id}`,
           { method: 'GET', correlationId }
@@ -86,6 +87,13 @@ dashboardRouter.get(
         status: vendor.status,
         rejectionReason: vendor.rejectionReason,
         totalProducts: catStatsRes.data.totalProducts,
+        productStats: {
+          total: catStatsRes.data.totalProducts,
+          active: catStatsRes.data.activeProducts ?? 0,
+          draft: catStatsRes.data.draftProducts ?? 0,
+          outOfStock: catStatsRes.data.outOfStockProducts ?? 0
+        },
+        suspensionReason: vendor.suspensionReason ?? null,
         totalSalesPaise: orderStatsRes.data.totalSalesPaise || 0,
         totalSubOrders: orderStatsRes.data.totalSubOrders || 0,
         pendingOrders: orderStatsRes.data.pendingOrders || 0,
@@ -140,3 +148,12 @@ dashboardRouter.get(
     }
   }
 );
+
+// 4. Live service health for the admin dashboard
+dashboardRouter.get('/health', authenticateGateway({ required: true }), authorizeRole('admin'), async (req, res, next) => {
+  try {
+    return sendSuccess(res, await collectHealth(), 200);
+  } catch (err) {
+    next(err);
+  }
+});

@@ -9,16 +9,33 @@ import {
   Clock,
   ArrowRight,
   ShieldCheck,
-  Server
+  Server,
+  Percent,
+  Lock,
+  Landmark
 } from 'lucide-react';
-import { useGetAdminDashboardQuery } from '../../api/dashboardApi';
+import { useGetAdminDashboardQuery, useGetAdminHealthQuery } from '../../api/dashboardApi';
+import { ErrorState } from '../../components/common/ErrorState';
 import { Sidebar } from '../../components/common/Sidebar';
 import { StatCard } from '../../components/common/StatCard';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatPrice, formatDate } from '../../lib/formatters';
 
+const SERVICE_LABELS: Record<string, { title: string; note: string }> = {
+  auth: { title: 'Accounts & access', note: 'Sign-in and roles' },
+  vendor: { title: 'Store verification', note: 'KYC and approvals' },
+  catalogue: { title: 'Catalogue & stock', note: 'Listings and availability' },
+  orders: { title: 'Orders & fulfilment', note: 'Checkout, returns' },
+  payments: { title: 'Payments & payouts', note: 'Escrow and settlement' },
+  notifications: { title: 'Notifications', note: 'In-app and email' }
+};
+
 export const AdminDashboardPage: React.FC = () => {
-  const { data, isLoading } = useGetAdminDashboardQuery();
+  const { data, isLoading, isError, error, refetch } = useGetAdminDashboardQuery();
+  // Real service status (this panel used to be hard-coded "Operational")
+  const { data: healthData, isError: healthFailed } = useGetAdminHealthQuery(undefined, { pollingInterval: 30000 });
+  const health = healthData?.data;
+  const downCount = health ? health.totalCount - health.healthyCount : 0;
   const dash = data?.data;
 
   return (
@@ -75,7 +92,7 @@ export const AdminDashboardPage: React.FC = () => {
           <StatCard
             title="Total Orders"
             value={dash?.summary?.totalOrders ?? 0}
-            subtitle="Processed orders"
+            subtitle={`${dash?.orders?.orderStatusCounts?.confirmed ?? 0} confirmed · includes unpaid`}
             color="sky"
             icon={<ClipboardList className="w-4 h-4" />}
           />
@@ -102,6 +119,23 @@ export const AdminDashboardPage: React.FC = () => {
           />
         </div>
 
+        {isError && (
+          <ErrorState
+            title="Could not load the platform overview"
+            message={(error as any)?.data?.error?.message || 'One of the services did not respond. Try again.'}
+            onRetry={refetch}
+          />
+        )}
+
+        {/* Money position (payments service) */}
+        {dash?.payments && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+            <StatCard title="Platform Commission" value={formatPrice(dash.summary?.platformCommissionPaise ?? 0)} subtitle="Earned after refunds" color="emerald" icon={<Percent className="w-4 h-4" />} />
+            <StatCard title="Held in Escrow" value={formatPrice(dash.summary?.escrowHeldPaise ?? 0)} subtitle="Delivered orders only release it" color="amber" icon={<Lock className="w-4 h-4" />} />
+            <StatCard title="Paid to Vendors" value={formatPrice(dash.summary?.paidOutPaise ?? 0)} subtitle="Settled payouts" color="teal" icon={<Landmark className="w-4 h-4" />} />
+          </div>
+        )}
+
         {/* Service health panel */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           <div className="bg-white rounded-3xl border border-stone-200/80 p-6 shadow-sm lg:col-span-1">
@@ -110,51 +144,40 @@ export const AdminDashboardPage: React.FC = () => {
                 <Server className="w-4 h-4 text-brand-600" />
                 <span>System health</span>
               </h2>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                All systems normal
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  !health
+                    ? 'text-stone-600 bg-stone-50 border-stone-200'
+                    : downCount === 0
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      : 'text-rose-700 bg-rose-50 border-rose-200'
+                }`}
+              >
+                {healthFailed ? 'Check failed' : !health ? 'Checking…' : downCount === 0 ? 'All systems normal' : `${downCount} service${downCount > 1 ? 's' : ''} down`}
               </span>
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-stone-800">Accounts & access</p>
-                  <p className="text-[10px] text-stone-400">Sign-in and role permissions</p>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                  Operational
-                </span>
-              </div>
-
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-stone-800">Store verification</p>
-                  <p className="text-[10px] text-stone-400">Seller documents and approvals</p>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                  Operational
-                </span>
-              </div>
-
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-stone-800">Catalogue & stock</p>
-                  <p className="text-[10px] text-stone-400">Listings and live availability</p>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                  Operational
-                </span>
-              </div>
-
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-stone-800">Orders & fulfilment</p>
-                  <p className="text-[10px] text-stone-400">Checkout and per-store routing</p>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                  Operational
-                </span>
-              </div>
+              {Object.entries(health?.services ?? {}).map(([key, svc]) => {
+                const ok = svc.status === 'OK';
+                const label = SERVICE_LABELS[key] ?? { title: key, note: '' };
+                return (
+                  <div key={key} className="p-3 bg-stone-50 rounded-xl border border-stone-100 flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-stone-800">{label.title}</p>
+                      <p className="text-[10px] text-stone-400">
+                        {ok ? [label.note, svc.broker ? `broker ${svc.broker}` : null].filter(Boolean).join(' · ') : svc.error || 'Not responding'}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ok ? 'text-emerald-700 bg-emerald-100' : 'text-rose-700 bg-rose-100'}`}
+                    >
+                      {ok ? 'Operational' : 'Down'}
+                    </span>
+                  </div>
+                );
+              })}
+              {!health && !healthFailed && <div className="h-24 rounded-xl bg-stone-100 animate-pulse" />}
             </div>
           </div>
 
@@ -192,9 +215,7 @@ export const AdminDashboardPage: React.FC = () => {
                       <span className="font-bold text-stone-900 block">
                         {formatPrice(ord.totalAmount)}
                       </span>
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {ord.paymentStatus}
-                      </span>
+                      <StatusBadge status={ord.paymentStatus} />
                     </div>
                   </div>
                 ))}

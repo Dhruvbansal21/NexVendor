@@ -21,6 +21,12 @@ import { Sidebar } from '../../components/common/Sidebar';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { formatPrice } from '../../lib/formatters';
+import { ErrorState } from '../../components/common/ErrorState';
+import { Pagination } from '../../components/common/Pagination';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
+import { PRODUCT_CATEGORIES, PRODUCT_LIMITS, FALLBACK_PRODUCT_IMAGE } from '../../lib/productOptions';
+
+const PAGE_SIZE = 10;
 import { useAppDispatch } from '../../store';
 import { addToast } from '../../store/toastSlice';
 
@@ -34,11 +40,13 @@ export const VendorProductsPage: React.FC = () => {
   const vendor = vendorData?.data;
   const isVerified = vendor?.status === 'verified';
 
-  const { data, isLoading, refetch } = useGetMyProductsQuery({
-    search: search || undefined,
+  // Debounce the search box so we do not fire one request per keystroke
+  const debouncedSearch = useDebouncedValue(search.trim(), 350);
+  const { data, isLoading, isError, error, refetch } = useGetMyProductsQuery({
+    search: debouncedSearch || undefined,
     status: statusFilter || undefined,
     page,
-    limit: 10
+    limit: PAGE_SIZE
   });
 
   const [createProduct, { isLoading: isCreating }] = useCreateProductMutation();
@@ -93,12 +101,25 @@ export const VendorProductsPage: React.FC = () => {
     const pricePaise = Math.round(parseFloat(priceRupees) * 100);
     const stockInt = parseInt(stock, 10);
 
-    if (isNaN(pricePaise) || pricePaise < 0) {
-      setFormError('Please enter a valid price');
+    // Same rules the server enforces, so the vendor gets instant feedback
+    if (title.trim().length < 2 || title.trim().length > PRODUCT_LIMITS.titleMax) {
+      setFormError(`Title must be 2-${PRODUCT_LIMITS.titleMax} characters`);
       return;
     }
-    if (isNaN(stockInt) || stockInt < 0) {
-      setFormError('Please enter a valid stock number');
+    if (description.trim().length < 5 || description.trim().length > PRODUCT_LIMITS.descriptionMax) {
+      setFormError(`Description must be 5-${PRODUCT_LIMITS.descriptionMax} characters`);
+      return;
+    }
+    if (isNaN(pricePaise) || pricePaise < 1 || pricePaise > PRODUCT_LIMITS.maxPriceRupees * 100) {
+      setFormError(`Price must be between ₹0.01 and ₹${PRODUCT_LIMITS.maxPriceRupees.toLocaleString('en-IN')}`);
+      return;
+    }
+    if (isNaN(stockInt) || stockInt < 0 || stockInt > PRODUCT_LIMITS.maxStock) {
+      setFormError(`Stock must be a whole number from 0 to ${PRODUCT_LIMITS.maxStock.toLocaleString('en-IN')}`);
+      return;
+    }
+    if (!/^https?:\/\//i.test(imageUrl.trim())) {
+      setFormError('Image URL must start with http:// or https://');
       return;
     }
 
@@ -128,6 +149,10 @@ export const VendorProductsPage: React.FC = () => {
           status
         }).unwrap();
         dispatch(addToast({ type: 'success', message: 'Product created successfully' }));
+        // Clear filters so the new product is visible straight away (a leftover search/status filter hid it before)
+        setSearch('');
+        setStatusFilter('');
+        setPage(1);
       }
       setIsModalOpen(false);
       refetch();
@@ -194,7 +219,10 @@ export const VendorProductsPage: React.FC = () => {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search your products by title..."
               className="w-full pl-9 pr-4 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:border-brand-500 outline-none"
             />
@@ -202,7 +230,10 @@ export const VendorProductsPage: React.FC = () => {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="w-full sm:w-44 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-700 font-medium focus:border-brand-500 outline-none"
           >
             <option value="">All Statuses</option>
@@ -210,6 +241,15 @@ export const VendorProductsPage: React.FC = () => {
             <option value="draft">Draft Only</option>
           </select>
         </div>
+
+        {isError && (
+          <ErrorState
+            title="Could not load your products"
+            message={(error as any)?.data?.error?.message || 'The catalogue service did not respond. Your products are safe; try again.'}
+            code={(error as any)?.data?.error?.code}
+            onRetry={refetch}
+          />
+        )}
 
         {/* Products Table */}
         <div className="bg-white rounded-3xl border border-stone-200/80 overflow-hidden shadow-sm">
@@ -244,6 +284,10 @@ export const VendorProductsPage: React.FC = () => {
                           <img
                             src={p.imageUrl}
                             alt={p.title}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                            }}
                             className="w-10 h-10 rounded-lg object-cover bg-stone-100 border border-stone-100 flex-shrink-0"
                           />
                           <div>
@@ -286,6 +330,8 @@ export const VendorProductsPage: React.FC = () => {
           </div>
         </div>
 
+        <Pagination page={page} limit={PAGE_SIZE} total={data?.total ?? 0} onPageChange={setPage} noun="products" />
+
         {/* Create / Edit Modal */}
         {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">
@@ -316,6 +362,7 @@ export const VendorProductsPage: React.FC = () => {
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Wireless Noise-Cancelling Headphones"
+                    maxLength={PRODUCT_LIMITS.titleMax}
                     className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-brand-500"
                   />
                 </div>
@@ -328,6 +375,7 @@ export const VendorProductsPage: React.FC = () => {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Detailed specifications, features, materials..."
+                    maxLength={PRODUCT_LIMITS.descriptionMax}
                     className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-brand-500"
                   />
                 </div>
@@ -339,7 +387,8 @@ export const VendorProductsPage: React.FC = () => {
                       type="number"
                       step="0.01"
                       required
-                      min="0"
+                      min="0.01"
+                      max={PRODUCT_LIMITS.maxPriceRupees}
                       value={priceRupees}
                       onChange={(e) => setPriceRupees(e.target.value)}
                       placeholder="e.g. 1499.00"
@@ -353,6 +402,8 @@ export const VendorProductsPage: React.FC = () => {
                       type="number"
                       required
                       min="0"
+                      max={PRODUCT_LIMITS.maxStock}
+                      step="1"
                       value={stock}
                       onChange={(e) => setStock(e.target.value)}
                       className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-brand-500"
@@ -368,12 +419,12 @@ export const VendorProductsPage: React.FC = () => {
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-brand-500 font-medium"
                     >
-                      <option value="Electronics">Electronics</option>
-                      <option value="Fashion & Apparel">Fashion & Apparel</option>
-                      <option value="Home & Living">Home & Living</option>
-                      <option value="Handicrafts">Handicrafts</option>
-                      <option value="Books & Stationery">Books & Stationery</option>
-                      <option value="Beauty & Wellness">Beauty & Wellness</option>
+                      {/* A product saved with an older category still shows it when edited */}
+                      {[...((PRODUCT_CATEGORIES as readonly string[]).includes(category) ? [] : [category]), ...PRODUCT_CATEGORIES].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -398,6 +449,7 @@ export const VendorProductsPage: React.FC = () => {
                   <input
                     type="url"
                     required
+                    maxLength={PRODUCT_LIMITS.imageUrlMax}
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     placeholder="https://..."
